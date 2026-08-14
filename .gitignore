@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.next/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.terraform/
+terraform.tfstate*
+*.tfstate*
+.terragrunt-cache/
+.kubeconfig
+helm/**/charts/
+npm-debug.log*

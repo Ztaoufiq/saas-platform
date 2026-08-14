@@ -1,0 +1,17 @@
+export const APP_NAME = 'SaaS Plateforme';
+export const API_PREFIX = '/api';
+export const API_VERSION = 'v1';
+
+export const SCHEMAS = {
+  PUBLIC: 'public',
+} as const;
+
+export const REDIS_KEYS = {
+  tenantCache: (tenantId: string) => `tenant:${tenantId}`,
+  rateLimit: (userId: string) => `ratelimit:${userId}`,
+} as const;
+
+export const QUEUES = {
+  EMAIL: 'email',
+  AUDIT: 'audit',
+} as const;

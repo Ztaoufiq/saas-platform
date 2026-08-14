@@ -1,0 +1,17 @@
+# Scénarios de test
+
+Chaque scénario suit le format :
+
+- **Contexte** : prérequis et état initial.
+- **Étapes** : actions à exécuter.
+- **Attendu** : résultats vérifiables.
+- **Commandes** : commandes à lancer.
+
+## Liste
+
+| Scénario | Fichier | Cible |
+|---|---|---|
+| Création d'un tenant | `tenant-create.md` | API (unit + e2e) |
+| Isolation multi-tenant | `tenant-isolation.md` | API (e2e) |
+| Flux OAuth2 | `oauth2-flow.md` | API + Web |
+| File d'audit | `audit-queue.md` | API (BullMQ) |

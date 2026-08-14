@@ -1,0 +1,8 @@
+{
+  "name": "OpenCode Dev Environment",
+  "dockerComposeFile": "../docker-compose.yml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "devuser",
+  "shutdownAction": "stopCompose"
+}

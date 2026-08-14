@@ -1,0 +1,39 @@
+import { NotFoundError } from '../../errors/domain-error';
+import { User, UserRole } from '../../domain/user.entity';
+import type { TenantRepository } from '../ports/tenant.repository';
+import type { UserRepository } from '../ports/user.repository';
+
+export class RegisterUserUseCase {
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly tenantRepository: TenantRepository,
+  ) {}
+
+  async execute(input: {
+    tenantId: string;
+    email: string;
+    displayName: string;
+  }): Promise<User> {
+    const tenant = await this.tenantRepository.findById({
+      tenantId: input.tenantId,
+    });
+    if (!tenant) {
+      throw new NotFoundError('Tenant', input.tenantId);
+    }
+
+    const existing = await this.userRepository.findByEmail({
+      tenantId: input.tenantId,
+      email: input.email,
+    });
+    if (existing) {
+      return existing;
+    }
+
+    return this.userRepository.create({
+      tenantId: input.tenantId,
+      email: input.email,
+      displayName: input.displayName,
+      role: UserRole.Member,
+    });
+  }
+}

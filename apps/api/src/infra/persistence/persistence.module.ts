@@ -1,0 +1,52 @@
+import { Global, Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AUDIT_LOG_REPOSITORY } from '../../core/application/ports/audit-log.repository';
+import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
+import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
+import { AuditLogRepository } from './mongoose/audit-log.repository';
+import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
+import { TenantEntity } from './typeorm/tenant.entity';
+import { TypeOrmTenantRepository } from './typeorm/tenant.repository';
+import { UserEntity } from './typeorm/user.entity';
+import { TypeOrmUserRepository } from './typeorm/user.repository';
+
+@Global()
+@Module({
+  imports: [
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.get<string>('database.postgres.host'),
+        port: config.get<number>('database.postgres.port'),
+        username: config.get<string>('database.postgres.username'),
+        password: config.get<string>('database.postgres.password'),
+        database: config.get<string>('database.postgres.database'),
+        entities: [TenantEntity, UserEntity],
+        autoLoadEntities: true,
+        synchronize: config.get<string>('NODE_ENV') !== 'production',
+      }),
+    }),
+    TypeOrmModule.forFeature([TenantEntity, UserEntity]),
+    MongooseModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        uri: config.get<string>('database.mongoUri'),
+      }),
+    }),
+    MongooseModule.forFeature([
+      { name: AuditLog.name, schema: AuditLogSchema },
+    ]),
+  ],
+  providers: [
+    { provide: TENANT_REPOSITORY, useClass: TypeOrmTenantRepository },
+    { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
+    { provide: AUDIT_LOG_REPOSITORY, useClass: AuditLogRepository },
+  ],
+  exports: [TENANT_REPOSITORY, USER_REPOSITORY, AUDIT_LOG_REPOSITORY],
+})
+export class PersistenceModule {}

@@ -1,0 +1,25 @@
+{
+  "name": "saas-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plateforme SaaS multi-tenant - monorepo npm workspaces",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @saas/api\" \"npm run dev -w @saas/web\"",
+    "build": "npm run build -w @saas/api && npm run build -w @saas/web",
+    "lint": "npm run lint -w @saas/api && npm run lint -w @saas/web",
+    "typecheck": "npm run typecheck -w @saas/api && npm run typecheck -w @saas/web",
+    "test": "npm run test -w @saas/api",
+    "test:e2e": "npm run test:e2e -w @saas/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=10"
+  }
+}

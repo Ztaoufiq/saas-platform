@@ -1,0 +1,123 @@
+---
+# Pipeline CI/CD du monorepo SaaS multi-tenant.
+#
+# Étapes :
+#   - lint   : eslint + typecheck (toutes branches / MR)
+#   - test   : tests unitaires + tests e2e avec services postgres/mongo/redis
+#   - build  : build des apps API et Web
+#   - docker : build + push des images vers Amazon ECR (branche main uniquement)
+#
+# Variables à configurer dans Settings > CI/CD > Variables (idéalement protégées
+# et masquées). Aucun secret n'est commité.
+#
+# Job `e2e` :
+#   - JWT_SECRET est généré aléatoirement à l'exécution (jamais commité).
+#
+# Job `docker` (main uniquement) :
+#   - ECR_REGISTRY            ex. 123456789012.dkr.ecr.eu-west-1.amazonaws.com
+#   - ECR_REPOSITORY_API      ex. saas-monorepo-api
+#   - ECR_REPOSITORY_WEB      ex. saas-monorepo-web
+#   - WEB_API_URL             URL publique de l'API injectée en NEXT_PUBLIC_API_URL au build web
+#   - AWS_ACCESS_KEY_ID       IAM user dédié au push ECR
+#   - AWS_SECRET_ACCESS_KEY
+#   - AWS_DEFAULT_REGION      ex. eu-west-1
+
+image: node:22
+
+stages:
+  - lint
+  - test
+  - build
+  - docker
+
+variables:
+  NODE_ENV: test
+  NPM_CONFIG_CACHE: $CI_PROJECT_DIR/.npm
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH
+
+cache:
+  key:
+    files:
+      - package-lock.json
+  paths:
+    - .npm/
+
+.npm_ci: &npm_ci
+  - npm ci --prefer-offline --no-audit --no-fund
+
+lint:
+  stage: lint
+  script:
+    - *npm_ci
+    - npm run lint
+    - npm run typecheck
+
+unit:
+  stage: test
+  script:
+    - *npm_ci
+    - npm run test
+
+e2e:
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+    - name: mongo:7
+      alias: mongo
+    - name: redis:7-alpine
+      alias: redis
+  variables:
+    POSTGRES_USER: saas
+    POSTGRES_PASSWORD: saas
+    POSTGRES_DB: saas
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    MONGO_URI: mongodb://mongo:27017/saas
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+  before_script:
+    - *npm_ci
+    - export JWT_SECRET="$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)"
+  script:
+    - npm run test:e2e
+
+build:
+  stage: build
+  script:
+    - *npm_ci
+    - npm run build
+
+docker:
+  stage: docker
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+  before_script:
+    - apk add --no-cache curl unzip
+    - curl -sSLo /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"
+    - unzip -q /tmp/awscliv2.zip -d /tmp/awscli
+    - /tmp/awscli/aws/install
+    - export PATH="/usr/local/bin:$PATH"
+  script:
+    - aws --version
+    - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+    - docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA" -f docker/api/Dockerfile .
+    - docker build --build-arg NEXT_PUBLIC_API_URL="$WEB_API_URL" -t "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA" -f docker/web/Dockerfile .
+    - docker tag "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA" "$ECR_REGISTRY/$ECR_REPOSITORY_API:latest"
+    - docker tag "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA" "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:latest"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_API:latest"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:latest"
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

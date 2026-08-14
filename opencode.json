@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/big-pickle",
+  "default_agent": "orchestrator",
+  "instructions": [
+    "AGENTS.md",
+    ".opencode/context.md",
+    ".opencode/rules/architecture.md",
+    ".opencode/rules/coding-standards.md",
+    ".opencode/rules/security.md",
+    ".opencode/contexts/project-context.md",
+    ".opencode/contexts/tech-stack.md"
+  ],
+  "mcp": {
+    "github": {
+      "type": "remote",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "enabled": true,
+      "headers": {
+        "Authorization": "Bearer {env:GITHUB_TOKEN}"
+      }
+    }
+  },
+  "permission": {
+    "edit": "ask",
+    "bash": "ask"
+  }
+}

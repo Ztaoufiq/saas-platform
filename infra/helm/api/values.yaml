@@ -1,0 +1,113 @@
+replicaCount: 1
+
+image:
+  repository: <ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/saas-monorepo-api
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Image pull secrets si le registry l'exige (ex. images privées non ECR) :
+# imagePullSecrets:
+#   - name: registry-credentials
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  annotations: {}
+  # Pour le driver Secrets Store CSI (IRSA) :
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/api-secrets-reader
+
+service:
+  type: ClusterIP
+  port: 3001
+  targetPort: http
+
+env:
+  # Variables non sensibles (ConfigMap).
+  configMap:
+    NODE_ENV: production
+    PORT: "3001"
+    API_PREFIX: api
+    API_VERSION: v1
+    POSTGRES_HOST: <rds-endpoint>
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: saas
+    REDIS_HOST: <redis-endpoint>
+    REDIS_PORT: "6379"
+    JWT_EXPIRES_IN: 15m
+    REFRESH_TOKEN_EXPIRES_IN: 7d
+    WEB_APP_URL: https://app.example.com
+
+  # Variables sensibles : lues depuis un Secret Kubernetes du même nom.
+  # Le secret est créé soit manuellement, soit automatiquement par le driver
+  # Secrets Store CSI (si secretsStore.enabled=true).
+  # Clés attendues :
+  #   POSTGRES_USER, POSTGRES_PASSWORD, MONGO_URI, JWT_SECRET,
+  #   OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET, OAUTH_AUTHORIZATION_URL,
+  #   OAUTH_TOKEN_URL, OAUTH_USERINFO_URL, OAUTH_REDIRECT_URI
+  secretRefName: api-secrets
+
+secretsStore:
+  # Active le driver "Secrets Store CSI" (EKS) pour alimenter le Secret
+  # depuis AWS Secrets Manager. Nécessite le driver + un rôle IRSA qui lit
+  # le secret AWS.
+  enabled: false
+  providerClass: aws
+  awsSecretsManager:
+    secretArn: ""   # ex. arn:aws:secretsmanager:eu-west-1:123456789012:secret:saas/api/prod
+    region: ""
+  # Clés du secret AWS à synchroniser vers le Secret Kubernetes (et donc
+  # disponibles en envFrom). Doit correspondre au contenu du secret AWS.
+  secretKeys:
+    - POSTGRES_USER
+    - POSTGRES_PASSWORD
+    - MONGO_URI
+    - JWT_SECRET
+    - OAUTH_CLIENT_ID
+    - OAUTH_CLIENT_SECRET
+    - OAUTH_AUTHORIZATION_URL
+    - OAUTH_TOKEN_URL
+    - OAUTH_USERINFO_URL
+    - OAUTH_REDIRECT_URI
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: api.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  # tls:
+  #   - secretName: api-tls
+  #     hosts:
+  #       - api.example.com
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# Route publique /api/v1/health dédiée aux probes Kubernetes (avant auth).
+probes:
+  path: /api/v1/health
+  liveness:
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  readiness:
+    initialDelaySeconds: 10
+    periodSeconds: 5

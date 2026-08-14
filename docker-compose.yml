@@ -1,0 +1,53 @@
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/workspace
+      - opencode-config:/home/devuser/.local/share/opencode
+      - opencode-auth:/home/devuser/.config/opencode
+    working_dir: /workspace
+    tty: true
+    stdin_open: true
+    depends_on:
+      - mongo
+      - postgres
+      - redis
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/saas
+      - POSTGRES_URI=postgresql://saas:saas@postgres:5432/saas
+      - REDIS_URI=redis://redis:6379
+
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=saas
+      - POSTGRES_PASSWORD=saas
+      - POSTGRES_DB=saas
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  opencode-config:
+  opencode-auth:
+  mongo-data:
+  postgres-data:
+  redis-data:
