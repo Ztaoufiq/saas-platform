@@ -15,6 +15,7 @@ import { PersistenceModule } from './infra/persistence/persistence.module';
 import { QueueModule } from './infra/queue/queue.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -33,6 +34,7 @@ import { UsersModule } from './modules/users/users.module';
     HealthModule,
     TenantsModule,
     UsersModule,
+    ProjectsModule,
   ],
   providers: [
     {

@@ -3,10 +3,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AUDIT_LOG_REPOSITORY } from '../../core/application/ports/audit-log.repository';
+import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
 import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
+import { ProjectEntity } from './typeorm/project.entity';
+import { TypeOrmProjectRepository } from './typeorm/project.repository';
 import { TenantEntity } from './typeorm/tenant.entity';
 import { TypeOrmTenantRepository } from './typeorm/tenant.repository';
 import { UserEntity } from './typeorm/user.entity';
@@ -25,12 +28,12 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
         username: config.get<string>('database.postgres.username'),
         password: config.get<string>('database.postgres.password'),
         database: config.get<string>('database.postgres.database'),
-        entities: [TenantEntity, UserEntity],
+        entities: [TenantEntity, UserEntity, ProjectEntity],
         autoLoadEntities: true,
         synchronize: config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
-    TypeOrmModule.forFeature([TenantEntity, UserEntity]),
+    TypeOrmModule.forFeature([TenantEntity, UserEntity, ProjectEntity]),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -45,8 +48,14 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
   providers: [
     { provide: TENANT_REPOSITORY, useClass: TypeOrmTenantRepository },
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
+    { provide: PROJECT_REPOSITORY, useClass: TypeOrmProjectRepository },
     { provide: AUDIT_LOG_REPOSITORY, useClass: AuditLogRepository },
   ],
-  exports: [TENANT_REPOSITORY, USER_REPOSITORY, AUDIT_LOG_REPOSITORY],
+  exports: [
+    TENANT_REPOSITORY,
+    USER_REPOSITORY,
+    PROJECT_REPOSITORY,
+    AUDIT_LOG_REPOSITORY,
+  ],
 })
 export class PersistenceModule {}
