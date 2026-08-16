@@ -19,6 +19,8 @@ COPY tsconfig.base.json ./
 COPY apps apps
 COPY packages packages
 
+# @saas/shared must be built first: apps/api resolves it via its dist/ output.
+RUN npm run build -w @saas/shared
 RUN npm run build -w @saas/api
 
 FROM node:22-alpine AS runtime
