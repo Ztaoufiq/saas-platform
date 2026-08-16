@@ -6,14 +6,19 @@
 
 ## État global
 
-- Le projet est **finalisé** (commit initial `503a65f`, 166 fichiers) :
-  Clean Architecture, OAuth2 sécurisé (code d'échange + cookies httpOnly),
-  routes `/tenants` protégées, CI/CD + Terraform + Helm prêts.
-- **7 fichiers de correction sont en attente de commit** (voir plus bas) —
-  rendent le démarrage local possible et les e2e verts. + `.gitignore`
-  (ajout `.local/`) et ce fichier de contexte.
+- Le projet est **finalisé et commité** :
+  - `503a65f` : commit initial (Clean Architecture, OAuth2, CI/CD, Terraform,
+    Helm).
+  - `020aa56` : correctifs de démarrage local (`@saas/shared` buildable,
+    `_id` Mongoose, `.gitignore`).
+  - `e246e2a` : module API **Projects** tenant-scoped (core/infra/modules +
+    e2e).
+  - `d8e63b0` : **UI web Projects** (page, route handlers, client, Swagger
+    `x-tenant-id`).
 - L'utilisateur travaille en **local uniquement** (pas de CI/CD/deploy à
-  traiter). Une **fonctionnalité locale** est à ajouter (choix en cours).
+  traiter). La fonctionnalité locale choisie (Projects) est **livrée et
+  validée** ; un prochain domaine peut être ajouté en suivant les mêmes
+  patterns (facturation, analytics, etc.).
 
 ## Environnement local : bases de données SANS Docker
 
@@ -76,21 +81,21 @@ curl -o /dev/null -w "%{http_code}" http://localhost:3001/api/docs  # → 200
    `dist/` désormais (correction appliquée). Ordre : `npm run build -w
    @saas/shared` puis les builds api/web.
 
-## Corrections en attente de commit (8 fichiers + contexte)
+## Correctifs de démarrage local — DÉJÀ COMMITÉS (`020aa56` + `e246e2a` + `d8e63b0`)
 
 ```
- M .gitignore                                  (ajout `.local/`)
- M apps/api/src/infra/persistence/mongoose/schemas/audit-log.schema.ts
- M apps/api/src/main.ts
- M apps/api/test/app.e2e-spec.ts
- M packages/shared/package.json
- M packages/shared/src/index.ts
- M packages/shared/tsconfig.json
-?? apps/api/src/common/swagger.ts
-?? .opencode/contexts/session-state.md          (ce fichier, à committer ou non)
+ M .gitignore                                  (ajout `.local/`)        → 020aa56
+ M apps/api/src/infra/persistence/mongoose/schemas/audit-log.schema.ts → 020aa56
+ M apps/api/src/main.ts                                                → e246e2a
+ M apps/api/test/app.e2e-spec.ts               → e246e2a + d8e63b0
+ M packages/shared/package.json                                        → 020aa56
+ M packages/shared/src/index.ts                                        → 020aa56
+ M packages/shared/tsconfig.json                                       → 020aa56
+ ?? apps/api/src/common/swagger.ts             → e246e2a
+ ?? .opencode/contexts/session-state.md        (ce fichier)            → d8e63b0
 ```
 
-Contenu :
+Contenu (historique, ne rien re-committer) :
 - **`@saas/shared` buildable** : `tsconfig` passe de `emitDeclarationOnly`
   à NodeNext + émission JS, `package.json` pointe `main`/`types`/`exports`
   vers `dist/`, `src/index.ts` avec extensions `.js` explicites. Corrige
@@ -112,9 +117,11 @@ Message de commit suggéré :
 |---|---|
 | `npm run lint` | vert (0 erreur) |
 | `npm run typecheck` | vert |
-| `npm run test` (unit) | 8 suites / 20 tests |
-| `npm run test:e2e` | **4 suites / 15 tests** (nécessite bases UP, API arrêtée) |
+| `npm run test` (unit) | **15 suites / 40 tests** |
+| `npm run test:e2e` | **5 suites / 28 tests** (nécessite bases UP, API arrêtée) |
 | `npm run build` | vert (API + Web) |
+
+Dernière exécution complète : session du 2026-08-16 (feature Projects).
 
 ## Config opencode
 
@@ -127,14 +134,14 @@ Message de commit suggéré :
 
 ## Prochaines étapes
 
-1. **Committer le frontend Projects** (validation utilisateur requise) :
-   `apps/web/src/app/projects/*`, `apps/web/src/app/api/projects/*`,
-   `apps/web/src/lib/projects.ts`, `apps/web/src/lib/api.ts` (message
-   `string[]` + gestion 204), `apps/api/src/common/swagger.ts` +
-   `apps/api/test/app.e2e-spec.ts` (documentation `x-tenant-id`),
-   `.gitignore`, `.opencode/tests/scenarios/projects-web.md`, ce fichier.
-2. Le `.env` local (`apps/api/.env`) contient un `JWT_SECRET` généré —
+1. **Le `.env` local** (`apps/api/.env`) contient un `JWT_SECRET` généré —
    jamais committer (déjà ignoré par git).
+2. **Prochaine fonctionnalité** : au choix de l'utilisateur, en suivant le
+   pipeline complet (codegen → unit → reviewer → e2e → scénario → commit).
+   Idées candidates : UI web tenants/users, domaine Billing, Analytics,
+   améliorations dashboard.
+3. Ce fichier peut être re-commité si modifié (validation utilisateur
+   requise — la version actuelle est dans `d8e63b0`).
 
 ## Session du 2026-08-16 — récapitulatif (feature Projects web)
 
