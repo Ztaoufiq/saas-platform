@@ -90,6 +90,16 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   OAUTH_REDIRECT_URI?: string;
+
+  // Web application URL: must be validated so it reaches process.env
+  // (used by oauth.webAppUrl and the CORS bootstrap).
+  @IsOptional()
+  @IsString()
+  WEB_APP_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

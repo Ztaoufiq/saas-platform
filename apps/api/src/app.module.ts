@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER } from '@nestjs/core';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import {
+  corsConfig,
   databaseConfig,
   jwtConfig,
   oauthConfig,
@@ -23,7 +24,7 @@ import { UsersModule } from './modules/users/users.module';
       isGlobal: true,
       cache: true,
       validate: validateConfig,
-      load: [databaseConfig, redisConfig, jwtConfig, oauthConfig],
+      load: [databaseConfig, redisConfig, jwtConfig, oauthConfig, corsConfig],
     }),
     PersistenceModule,
     QueueModule,

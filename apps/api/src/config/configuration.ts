@@ -31,3 +31,7 @@ export const oauthConfig = registerAs('oauth', () => ({
   redirectUri: process.env.OAUTH_REDIRECT_URI ?? '',
   webAppUrl: process.env.WEB_APP_URL ?? 'http://localhost:3000',
 }));
+
+export const corsConfig = registerAs('cors', () => ({
+  origins: process.env.CORS_ORIGINS ?? '',
+}));
