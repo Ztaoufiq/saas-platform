@@ -8,8 +8,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="fr">
-      <body>
+    <html lang="fr" suppressHydrationWarning>
+      {/* Browser extensions may inject attributes on <html>/<body> before React hydrates ; suppress the resulting hydration mismatch. */}
+      <body suppressHydrationWarning>
         <header
           style={{
             padding: '1rem',
