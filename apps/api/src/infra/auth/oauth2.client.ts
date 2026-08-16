@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export interface OAuthProfile {
@@ -17,8 +21,14 @@ export class OAuth2Client {
   constructor(private readonly config: ConfigService) {}
 
   getAuthorizationUrl(state: string): string {
+    const clientId = this.config.get<string>('oauth.clientId', '')?.trim();
+    if (!clientId) {
+      throw new ServiceUnavailableException(
+        "OAuth2 non configuré : la variable d'environnement OAUTH_CLIENT_ID est absente ou vide",
+      );
+    }
+
     const base = this.config.get<string>('oauth.authorizationUrl', '');
-    const clientId = this.config.get<string>('oauth.clientId', '');
     const redirectUri = this.config.get<string>('oauth.redirectUri', '');
     const params = new URLSearchParams({
       client_id: clientId,

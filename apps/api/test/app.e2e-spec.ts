@@ -1,13 +1,23 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
+import { setupSwagger } from '../src/common/swagger';
 
 describe('App e2e (sans base de données)', () => {
   let app: INestApplication;
+  let token: string;
+  const originalOAuthClientId = process.env.OAUTH_CLIENT_ID;
 
   beforeAll(async () => {
+    // Force OAuth as unconfigured before the module is initialized: dotenv
+    // never overrides variables already present in process.env, so this
+    // empty value wins even if apps/api/.env declares OAUTH_CLIENT_ID.
+    process.env.OAUTH_CLIENT_ID = '';
+
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -16,21 +26,53 @@ describe('App e2e (sans base de données)', () => {
     app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     app.useGlobalFilters(new HttpExceptionFilter());
+    setupSwagger(app, 'v1');
     await app.init();
+
+    const config = app.get(ConfigService);
+    const secret = config.get<string>('jwt.secret', '');
+    const jwt = new JwtService({ secret });
+    token = jwt.sign({
+      sub: 'user-a',
+      tenantId: 'tenant-a',
+      email: 'user-a@acme.test',
+      role: 'member',
+    });
   });
 
   afterAll(async () => {
     if (app) {
       await app.close();
     }
+    if (originalOAuthClientId === undefined) {
+      delete process.env.OAUTH_CLIENT_ID;
+    } else {
+      process.env.OAUTH_CLIENT_ID = originalOAuthClientId;
+    }
   });
 
   it('valide le payload du tenant (400 si invalide)', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/tenants')
+      .set('Authorization', `Bearer ${token}`)
       .send({ name: 'x', slug: 'INVALID_SLUG!' });
 
     expect(res.status).toBe(400);
+  });
+
+  it('exige une authentification sur les routes protégées (401)', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/users/me');
+
+    expect(res.status).toBe(401);
+  });
+
+  it('renvoie 503 sur GET /auth/login quand OAuth2 n’est pas configuré', async () => {
+    const res = await request(app.getHttpServer()).get('/api/v1/auth/login');
+
+    expect(res.status).toBe(503);
+    expect(res.body.message).toContain(
+      "OAuth2 non configuré : la variable d'environnement OAUTH_CLIENT_ID est absente ou vide",
+    );
   });
 
   it('retourne 404 JSON sur une route inconnue', async () => {
