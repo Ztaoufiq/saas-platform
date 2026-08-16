@@ -21,3 +21,10 @@ export class ConflictError extends DomainError {
     this.name = 'ConflictError';
   }
 }
+
+export class ForbiddenError extends DomainError {
+  constructor(entity: string, message: string) {
+    super(message, `${entity}.FORBIDDEN`);
+    this.name = 'ForbiddenError';
+  }
+}

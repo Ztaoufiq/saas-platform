@@ -29,11 +29,15 @@ export class RegisterUserUseCase {
       return existing;
     }
 
+    const count = await this.userRepository.countByTenant({
+      tenantId: input.tenantId,
+    });
+
     return this.userRepository.create({
       tenantId: input.tenantId,
       email: input.email,
       displayName: input.displayName,
-      role: UserRole.Member,
+      role: count === 0 ? UserRole.Owner : UserRole.Member,
     });
   }
 }

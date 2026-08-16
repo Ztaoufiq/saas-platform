@@ -15,6 +15,10 @@ describe('RegisterUserUseCase', () => {
     findById: jest.fn(),
     findByEmail: jest.fn(),
     create: jest.fn(),
+    countByTenant: jest.fn(),
+    list: jest.fn(),
+    updateRole: jest.fn(),
+    delete: jest.fn(),
   };
 
   const useCase = new RegisterUserUseCase(userRepo, tenantRepo);
@@ -25,21 +29,26 @@ describe('RegisterUserUseCase', () => {
     displayName: 'John Doe',
   };
 
+  const tenant = Tenant.create({
+    id: 'tenant-1',
+    name: 'Acme',
+    slug: 'acme',
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('crée l’utilisateur quand le tenant existe et l’email est libre', async () => {
-    (tenantRepo.findById as jest.Mock).mockResolvedValue(
-      Tenant.create({ id: 'tenant-1', name: 'Acme', slug: 'acme' }),
-    );
+  it('crée le premier utilisateur du tenant en tant que owner', async () => {
+    (tenantRepo.findById as jest.Mock).mockResolvedValue(tenant);
     (userRepo.findByEmail as jest.Mock).mockResolvedValue(null);
+    (userRepo.countByTenant as jest.Mock).mockResolvedValue(0);
     const user = User.create({
       id: 'user-1',
       tenantId: 'tenant-1',
       email: 'john@acme.com',
       displayName: 'John Doe',
-      role: UserRole.Member,
+      role: UserRole.Owner,
     });
     (userRepo.create as jest.Mock).mockResolvedValue(user);
 
@@ -53,6 +62,33 @@ describe('RegisterUserUseCase', () => {
       tenantId: 'tenant-1',
       email: 'john@acme.com',
     });
+    expect(userRepo.countByTenant).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+    });
+    expect(userRepo.create).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      email: 'john@acme.com',
+      displayName: 'John Doe',
+      role: UserRole.Owner,
+    });
+  });
+
+  it('crée les utilisateurs suivants en tant que member', async () => {
+    (tenantRepo.findById as jest.Mock).mockResolvedValue(tenant);
+    (userRepo.findByEmail as jest.Mock).mockResolvedValue(null);
+    (userRepo.countByTenant as jest.Mock).mockResolvedValue(1);
+    const user = User.create({
+      id: 'user-2',
+      tenantId: 'tenant-1',
+      email: 'john@acme.com',
+      displayName: 'John Doe',
+      role: UserRole.Member,
+    });
+    (userRepo.create as jest.Mock).mockResolvedValue(user);
+
+    const result = await useCase.execute(input);
+
+    expect(result).toBe(user);
     expect(userRepo.create).toHaveBeenCalledWith({
       tenantId: 'tenant-1',
       email: 'john@acme.com',
@@ -62,9 +98,7 @@ describe('RegisterUserUseCase', () => {
   });
 
   it('retourne l’utilisateur existant si l’email est déjà pris', async () => {
-    (tenantRepo.findById as jest.Mock).mockResolvedValue(
-      Tenant.create({ id: 'tenant-1', name: 'Acme', slug: 'acme' }),
-    );
+    (tenantRepo.findById as jest.Mock).mockResolvedValue(tenant);
     const existing = User.create({
       id: 'user-1',
       tenantId: 'tenant-1',
@@ -77,6 +111,7 @@ describe('RegisterUserUseCase', () => {
     const result = await useCase.execute(input);
 
     expect(result).toBe(existing);
+    expect(userRepo.countByTenant).not.toHaveBeenCalled();
     expect(userRepo.create).not.toHaveBeenCalled();
   });
 
@@ -85,6 +120,7 @@ describe('RegisterUserUseCase', () => {
 
     await expect(useCase.execute(input)).rejects.toBeInstanceOf(NotFoundError);
     expect(userRepo.findByEmail).not.toHaveBeenCalled();
+    expect(userRepo.countByTenant).not.toHaveBeenCalled();
     expect(userRepo.create).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { DomainError, NotFoundError } from '../../core/errors/domain-error';
+import {
+  DomainError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../core/errors/domain-error';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -21,7 +25,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const status =
         exception instanceof NotFoundError
           ? HttpStatus.NOT_FOUND
-          : HttpStatus.CONFLICT;
+          : exception instanceof ForbiddenError
+            ? HttpStatus.FORBIDDEN
+            : HttpStatus.CONFLICT;
       response.status(status).json({
         error: exception.code,
         message: exception.message,

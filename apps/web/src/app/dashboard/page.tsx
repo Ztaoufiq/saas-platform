@@ -30,6 +30,7 @@ export default async function DashboardPage() {
         <dd>{user.role}</dd>
       </dl>
       <p>
+        <Link href="/members">Membres</Link> ·{' '}
         <Link href="/">Retour à l’accueil</Link>
       </p>
     </section>

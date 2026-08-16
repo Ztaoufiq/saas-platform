@@ -1,17 +1,70 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { TenantGuard } from '../../common/tenancy/tenant.guard';
+import { ListUsersUseCase } from '../../core/application/use-cases/list-users.use-case';
+import { RemoveUserUseCase } from '../../core/application/use-cases/remove-user.use-case';
+import { UpdateUserRoleUseCase } from '../../core/application/use-cases/update-user-role.use-case';
 import { CurrentUser } from '../../infra/auth/current-user.decorator';
 import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator';
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
-import { TenantGuard } from '../../common/tenancy/tenant.guard';
+import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 
 @ApiTags('users')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, TenantGuard)
 @Controller('users')
 export class UsersController {
+  constructor(
+    private readonly listUsers: ListUsersUseCase,
+    private readonly updateUserRole: UpdateUserRoleUseCase,
+    private readonly removeUser: RemoveUserUseCase,
+  ) {}
+
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {
     return user;
+  }
+
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.listUsers.execute({ tenantId: user.tenantId });
+  }
+
+  @Patch(':id')
+  updateRole(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserRoleDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.updateUserRole.execute({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      userId: id,
+      role: dto.role,
+    });
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    await this.removeUser.execute({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      userId: id,
+    });
   }
 }
