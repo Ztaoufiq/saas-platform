@@ -84,4 +84,28 @@ describe('App e2e (sans base de données)', () => {
     const res = await request(app.getHttpServer()).get('/api/docs');
     expect(res.status).toBe(200);
   });
+
+  it('documente le header global x-tenant-id dans Swagger', async () => {
+    const res = await request(app.getHttpServer()).get('/api/docs-json');
+    expect(res.status).toBe(200);
+
+    const operations = Object.values(res.body.paths as Record<string, unknown>)
+      .flatMap((path) => Object.values(path as Record<string, unknown>))
+      .filter(
+        (operation) => typeof operation === 'object' && operation !== null,
+      ) as Array<{ parameters?: { name: string; in: string; required?: boolean }[] }>;
+
+    const tenantParams = operations.flatMap(
+      (operation) => operation.parameters ?? [],
+    );
+
+    expect(tenantParams.length).toBeGreaterThan(0);
+    const tenantParam = tenantParams.find(
+      (parameter) => parameter.name === 'x-tenant-id',
+    );
+    expect(tenantParam).toMatchObject({
+      in: 'header',
+      required: false,
+    });
+  });
 });

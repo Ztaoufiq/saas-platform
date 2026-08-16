@@ -43,13 +43,18 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      message?: string;
+      message?: string | string[];
     } | null;
+    const message = Array.isArray(body?.message)
+      ? body.message.join(' ')
+      : body?.message;
     throw new ApiError(
-      body?.message ?? `Erreur API ${response.status}`,
+      message ?? `Erreur API ${response.status}`,
       response.status,
     );
   }
+
+  if (response.status === 204) return undefined as T;
 
   return (await response.json()) as T;
 }

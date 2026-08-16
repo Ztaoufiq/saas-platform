@@ -11,6 +11,14 @@ export function setupSwagger(app: INestApplication, version: string): void {
     .setDescription('API NestJS - Clean Architecture - Multi-tenant')
     .setVersion(version)
     .addBearerAuth()
+    .addGlobalParameters({
+      name: 'x-tenant-id',
+      in: 'header',
+      required: false,
+      description:
+        'Identifiant du tenant (uuid) — requis sur les routes protégées',
+      schema: { type: 'string', format: 'uuid' },
+    })
     .build();
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
