@@ -9,7 +9,7 @@ export class AuditLog {
   @Prop({ required: true })
   actorId: string;
 
-  @Prop({ required: true, enum: ['CREATE', 'UPDATE', 'DELETE', 'AUTH'] })
+  @Prop({ required: true })
   action: string;
 
   @Prop({ required: true })
