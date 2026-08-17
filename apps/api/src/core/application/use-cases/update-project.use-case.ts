@@ -1,12 +1,17 @@
 import { Project } from '../../domain/project.entity';
 import { ConflictError, NotFoundError } from '../../errors/domain-error';
+import type { AuditGateway } from '../ports/audit-gateway';
 import type { ProjectRepository } from '../ports/project.repository';
 
 export class UpdateProjectUseCase {
-  constructor(private readonly projectRepository: ProjectRepository) {}
+  constructor(
+    private readonly projectRepository: ProjectRepository,
+    private readonly auditGateway: AuditGateway,
+  ) {}
 
   async execute(input: {
     tenantId: string;
+    actorId: string;
     id: string;
     name?: string;
     slug?: string;
@@ -38,12 +43,22 @@ export class UpdateProjectUseCase {
       }
     }
 
-    return this.projectRepository.update({
+    const updated = await this.projectRepository.update({
       tenantId: input.tenantId,
       id: input.id,
       name,
       slug,
       description,
     });
+
+    await this.auditGateway.emit({
+      tenantId: input.tenantId,
+      actorId: input.actorId,
+      action: 'UPDATE',
+      resource: 'project',
+      payload: { projectId: input.id },
+    });
+
+    return updated;
   }
 }

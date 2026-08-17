@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { QueueModule } from '../../infra/queue/queue.module';
+import { AUDIT_GATEWAY } from '../../core/application/ports/audit-gateway';
+import type { AuditGateway } from '../../core/application/ports/audit-gateway';
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import type { ProjectRepository } from '../../core/application/ports/project.repository';
 import { CreateProjectUseCase } from '../../core/application/use-cases/create-project.use-case';
@@ -9,12 +12,14 @@ import { UpdateProjectUseCase } from '../../core/application/use-cases/update-pr
 import { ProjectsController } from './projects.controller';
 
 @Module({
+  imports: [QueueModule],
   controllers: [ProjectsController],
   providers: [
     {
       provide: CreateProjectUseCase,
-      useFactory: (repo: ProjectRepository) => new CreateProjectUseCase(repo),
-      inject: [PROJECT_REPOSITORY],
+      useFactory: (repo: ProjectRepository, audit: AuditGateway) =>
+        new CreateProjectUseCase(repo, audit),
+      inject: [PROJECT_REPOSITORY, AUDIT_GATEWAY],
     },
     {
       provide: GetProjectUseCase,
@@ -28,13 +33,15 @@ import { ProjectsController } from './projects.controller';
     },
     {
       provide: UpdateProjectUseCase,
-      useFactory: (repo: ProjectRepository) => new UpdateProjectUseCase(repo),
-      inject: [PROJECT_REPOSITORY],
+      useFactory: (repo: ProjectRepository, audit: AuditGateway) =>
+        new UpdateProjectUseCase(repo, audit),
+      inject: [PROJECT_REPOSITORY, AUDIT_GATEWAY],
     },
     {
       provide: DeleteProjectUseCase,
-      useFactory: (repo: ProjectRepository) => new DeleteProjectUseCase(repo),
-      inject: [PROJECT_REPOSITORY],
+      useFactory: (repo: ProjectRepository, audit: AuditGateway) =>
+        new DeleteProjectUseCase(repo, audit),
+      inject: [PROJECT_REPOSITORY, AUDIT_GATEWAY],
     },
   ],
 })

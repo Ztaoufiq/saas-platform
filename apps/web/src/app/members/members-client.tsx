@@ -21,9 +21,12 @@ export default function MembersClient({
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
 
   async function handleRoleChange(id: string, role: MemberRole) {
     setError(null);
+    setInvitedEmail(null);
     setUpdatingId(id);
     try {
       const response = await fetch(`/api/members/${id}`, {
@@ -53,6 +56,7 @@ export default function MembersClient({
   async function handleRemove(id: string) {
     if (!confirm('Retirer ce membre ?')) return;
     setError(null);
+    setInvitedEmail(null);
     setRemovingId(id);
     try {
       const response = await fetch(`/api/members/${id}`, {
@@ -87,7 +91,34 @@ export default function MembersClient({
               currentUserRole === 'owner' || currentUserRole === 'admin';
             const showOwnerOption =
               currentUserRole === 'owner' || member.role === 'owner';
-            return (
+  async function handleInvite(id: string, email: string) {
+    setError(null);
+    setInvitedEmail(null);
+    setInvitingId(id);
+    try {
+      const response = await fetch(`/api/members/${id}/invite`, {
+        method: 'POST',
+      });
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      if (!response.ok) {
+        if (response.status === 401) {
+          router.push('/login');
+          return;
+        }
+        setError(body?.error ?? 'Échec de l’envoi de l’invitation.');
+        return;
+      }
+      setInvitedEmail(email);
+    } catch {
+      setError('Erreur réseau, veuillez réessayer.');
+    } finally {
+      setInvitingId(null);
+    }
+  }
+
+  return (
               <li
                 key={member.id}
                 style={{
@@ -131,12 +162,28 @@ export default function MembersClient({
                       type="button"
                       onClick={() => void handleRemove(member.id)}
                       disabled={
-                        removingId === member.id || updatingId === member.id
+                        removingId === member.id ||
+                        updatingId === member.id ||
+                        invitingId === member.id
                       }
                       style={errorStyle}
                     >
                       Retirer
+                    </button>{' '}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleInvite(member.id, member.email)
+                      }
+                      disabled={invitingId === member.id}
+                    >
+                      {invitingId === member.id ? 'Envoi…' : 'Inviter'}
                     </button>
+                    {invitedEmail === member.email ? (
+                      <p style={{ color: '#15803d' }}>
+                        Invitation envoyée à {member.email}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </li>

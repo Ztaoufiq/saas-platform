@@ -1,8 +1,11 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
+import { QUEUES } from '@saas/shared';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
@@ -10,6 +13,32 @@ import {
   UserEntity,
   UserRoleColumn,
 } from '../src/infra/persistence/typeorm/user.entity';
+
+async function completedJobCount(
+  queue: Queue,
+  name: string,
+  predicate: (data: Record<string, unknown>) => boolean,
+): Promise<number> {
+  const jobs = await queue.getCompleted(0, 200);
+  return jobs.filter((job) => job.name === name && predicate(job.data)).length;
+}
+
+async function waitForCompletedJobCount(
+  queue: Queue,
+  name: string,
+  predicate: (data: Record<string, unknown>) => boolean,
+  expected: number,
+  timeoutMs = 15_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await completedJobCount(queue, name, predicate)) >= expected) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(
+    `Job "${name}" did not reach ${expected} completed within ${timeoutMs}ms`,
+  );
+}
 
 describe('Users e2e (members management)', () => {
   let app: INestApplication;
@@ -320,5 +349,86 @@ describe('Users e2e (members management)', () => {
     const res = await request(app.getHttpServer()).get('/api/v1/users');
 
     expect(res.status).toBe(401);
+  });
+
+  it('invite un membre (200 POST /users/:id/invite) et traite le job email', async () => {
+    const emailQueue = app.get<Queue>(getQueueToken(QUEUES.EMAIL), {
+      strict: false,
+    });
+    const before = await completedJobCount(emailQueue, 'send-email', () => true);
+
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/users/${memberA.id}/invite`)
+      .set('Authorization', `Bearer ${tokenOwnerA}`)
+      .set('x-tenant-id', tenantAId);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      id: memberA.id,
+      email: memberA.email,
+      role: 'member',
+    });
+
+    await waitForCompletedJobCount(
+      emailQueue,
+      'send-email',
+      () => true,
+      before + 1,
+    );
+  });
+
+  it('refuse l’invitation par un membre (403 User.FORBIDDEN)', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/v1/users/${memberA.id}/invite`)
+      .set('Authorization', `Bearer ${tokenMemberA}`)
+      .set('x-tenant-id', tenantAId);
+
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: 'User.FORBIDDEN' });
+  });
+
+  it('renvoie 404 si la cible invite n’existe pas dans le tenant', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/users/99999999-9999-4999-8999-999999999999/invite')
+      .set('Authorization', `Bearer ${tokenOwnerA}`)
+      .set('x-tenant-id', tenantAId);
+
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ error: 'User.NOT_FOUND' });
+  });
+
+  it('exige un JWT valide pour l’invitation (401)', async () => {
+    const res = await request(app.getHttpServer()).post(
+      `/api/v1/users/${memberA.id}/invite`,
+    );
+
+    expect(res.status).toBe(401);
+  });
+
+  it('émet un audit UPDATE_ROLE traité après un PATCH de rôle réussi', async () => {
+    const auditQueue = app.get<Queue>(getQueueToken(QUEUES.AUDIT), {
+      strict: false,
+    });
+    const before = await completedJobCount(
+      auditQueue,
+      'audit-log',
+      (data) => data.action === 'UPDATE_ROLE',
+    );
+
+    const res = await request(app.getHttpServer())
+      .patch(`/api/v1/users/${memberA.id}`)
+      .set('Authorization', `Bearer ${tokenOwnerA}`)
+      .set('x-tenant-id', tenantAId)
+      .send({ role: 'admin' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: memberA.id, role: 'admin' });
+
+    await waitForCompletedJobCount(
+      auditQueue,
+      'audit-log',
+      (data) => data.action === 'UPDATE_ROLE',
+      before + 1,
+    );
   });
 });

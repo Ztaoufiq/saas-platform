@@ -1,4 +1,5 @@
 import type { ProjectRepository } from '../../application/ports/project.repository';
+import type { AuditGateway } from '../../application/ports/audit-gateway';
 import { Project } from '../../domain/project.entity';
 import { ConflictError, NotFoundError } from '../../errors/domain-error';
 import { UpdateProjectUseCase } from './update-project.use-case';
@@ -12,8 +13,9 @@ describe('UpdateProjectUseCase', () => {
     update: jest.fn(),
     delete: jest.fn(),
   };
+  const auditGateway: AuditGateway = { emit: jest.fn() };
 
-  const useCase = new UpdateProjectUseCase(repo);
+  const useCase = new UpdateProjectUseCase(repo, auditGateway);
 
   const existing = Project.create({
     id: '1',
@@ -44,6 +46,7 @@ describe('UpdateProjectUseCase', () => {
 
     const result = await useCase.execute({
       tenantId: 'tenant-a',
+      actorId: 'user-a',
       id: '1',
       name: 'Website redesign v2',
       slug: 'website-redesign-v2',
@@ -62,15 +65,27 @@ describe('UpdateProjectUseCase', () => {
       slug: 'website-redesign-v2',
       description: 'New description',
     });
+    expect(auditGateway.emit).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      actorId: 'user-a',
+      action: 'UPDATE',
+      resource: 'project',
+      payload: { projectId: '1' },
+    });
   });
 
   it('lève NotFoundError si le projet est introuvable dans le tenant', async () => {
     (repo.findById as jest.Mock).mockResolvedValue(null);
 
     await expect(
-      useCase.execute({ tenantId: 'tenant-a', id: 'inconnu' }),
+      useCase.execute({
+        tenantId: 'tenant-a',
+        actorId: 'user-a',
+        id: 'inconnu',
+      }),
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repo.update).not.toHaveBeenCalled();
+    expect(auditGateway.emit).not.toHaveBeenCalled();
   });
 
   it('lève ConflictError si le nouveau slug appartient à un autre projet', async () => {
@@ -85,9 +100,15 @@ describe('UpdateProjectUseCase', () => {
     );
 
     await expect(
-      useCase.execute({ tenantId: 'tenant-a', id: '1', slug: 'website-redesign-v2' }),
+      useCase.execute({
+        tenantId: 'tenant-a',
+        actorId: 'user-a',
+        id: '1',
+        slug: 'website-redesign-v2',
+      }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(repo.update).not.toHaveBeenCalled();
+    expect(auditGateway.emit).not.toHaveBeenCalled();
   });
 
   it('laisse inchangé le slug du projet lui-même (pas de conflit)', async () => {
@@ -95,7 +116,12 @@ describe('UpdateProjectUseCase', () => {
     (repo.update as jest.Mock).mockResolvedValue(existing);
 
     await expect(
-      useCase.execute({ tenantId: 'tenant-a', id: '1', name: 'Renamed' }),
+      useCase.execute({
+        tenantId: 'tenant-a',
+        actorId: 'user-a',
+        id: '1',
+        name: 'Renamed',
+      }),
     ).resolves.toBe(existing);
     expect(repo.findBySlug).not.toHaveBeenCalled();
   });
@@ -105,6 +131,7 @@ describe('UpdateProjectUseCase', () => {
 
     await useCase.execute({
       tenantId: 'tenant-a',
+      actorId: 'user-a',
       id: '1',
       description: null,
     });

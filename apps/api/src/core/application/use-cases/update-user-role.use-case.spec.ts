@@ -1,4 +1,5 @@
 import type { UserRepository } from '../ports/user.repository';
+import type { AuditGateway } from '../ports/audit-gateway';
 import { User, UserRole } from '../../domain/user.entity';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
 import { UpdateUserRoleUseCase } from './update-user-role.use-case';
@@ -13,8 +14,9 @@ describe('UpdateUserRoleUseCase', () => {
     updateRole: jest.fn(),
     delete: jest.fn(),
   };
+  const auditGateway: AuditGateway = { emit: jest.fn() };
 
-  const useCase = new UpdateUserRoleUseCase(repo);
+  const useCase = new UpdateUserRoleUseCase(repo, auditGateway);
 
   const owner = User.create({
     id: 'owner-1',
@@ -75,6 +77,13 @@ describe('UpdateUserRoleUseCase', () => {
       tenantId: 'tenant-a',
       id: member.id,
       role: UserRole.Admin,
+    });
+    expect(auditGateway.emit).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      action: 'UPDATE_ROLE',
+      resource: 'user',
+      payload: { targetId: member.id, role: UserRole.Admin },
     });
   });
 

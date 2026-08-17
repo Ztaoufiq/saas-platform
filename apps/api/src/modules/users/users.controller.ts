@@ -8,10 +8,12 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { TenantGuard } from '../../common/tenancy/tenant.guard';
+import { InviteMemberUseCase } from '../../core/application/use-cases/invite-member.use-case';
 import { ListUsersUseCase } from '../../core/application/use-cases/list-users.use-case';
 import { RemoveUserUseCase } from '../../core/application/use-cases/remove-user.use-case';
 import { UpdateUserRoleUseCase } from '../../core/application/use-cases/update-user-role.use-case';
@@ -29,6 +31,7 @@ export class UsersController {
     private readonly listUsers: ListUsersUseCase,
     private readonly updateUserRole: UpdateUserRoleUseCase,
     private readonly removeUser: RemoveUserUseCase,
+    private readonly inviteMember: InviteMemberUseCase,
   ) {}
 
   @Get('me')
@@ -65,6 +68,19 @@ export class UsersController {
       tenantId: user.tenantId,
       actorId: user.id,
       userId: id,
+    });
+  }
+
+  @Post(':id/invite')
+  invite(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inviteMember.execute({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      userId: id,
+      invitedByEmail: user.email,
     });
   }
 }

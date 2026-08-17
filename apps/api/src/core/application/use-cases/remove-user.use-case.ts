@@ -1,9 +1,13 @@
 import { UserRole } from '../../domain/user.entity';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
+import type { AuditGateway } from '../ports/audit-gateway';
 import type { UserRepository } from '../ports/user.repository';
 
 export class RemoveUserUseCase {
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly auditGateway: AuditGateway,
+  ) {}
 
   async execute(input: {
     tenantId: string;
@@ -44,6 +48,14 @@ export class RemoveUserUseCase {
     await this.userRepository.delete({
       tenantId: input.tenantId,
       id: input.userId,
+    });
+
+    await this.auditGateway.emit({
+      tenantId: input.tenantId,
+      actorId: input.actorId,
+      action: 'REMOVE',
+      resource: 'user',
+      payload: { targetId: input.userId },
     });
   }
 }

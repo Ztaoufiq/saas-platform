@@ -41,6 +41,7 @@ export class ProjectsController {
   create(@Body() dto: CreateProjectDto, @CurrentUser() user: AuthenticatedUser) {
     return this.createProject.execute({
       tenantId: user.tenantId,
+      actorId: user.id,
       name: dto.name,
       slug: dto.slug,
       description: dto.description,
@@ -68,6 +69,7 @@ export class ProjectsController {
   ) {
     return this.updateProject.execute({
       tenantId: user.tenantId,
+      actorId: user.id,
       id,
       ...dto,
     });
@@ -79,6 +81,6 @@ export class ProjectsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    await this.deleteProject.execute({ tenantId: user.tenantId, id });
+    await this.deleteProject.execute({ tenantId: user.tenantId, actorId: user.id, id });
   }
 }

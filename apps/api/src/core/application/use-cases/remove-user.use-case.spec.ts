@@ -1,4 +1,5 @@
 import type { UserRepository } from '../ports/user.repository';
+import type { AuditGateway } from '../ports/audit-gateway';
 import { User, UserRole } from '../../domain/user.entity';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
 import { RemoveUserUseCase } from './remove-user.use-case';
@@ -13,8 +14,9 @@ describe('RemoveUserUseCase', () => {
     updateRole: jest.fn(),
     delete: jest.fn(),
   };
+  const auditGateway: AuditGateway = { emit: jest.fn() };
 
-  const useCase = new RemoveUserUseCase(repo);
+  const useCase = new RemoveUserUseCase(repo, auditGateway);
 
   const owner = User.create({
     id: 'owner-1',
@@ -64,6 +66,13 @@ describe('RemoveUserUseCase', () => {
     expect(repo.delete).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       id: member.id,
+    });
+    expect(auditGateway.emit).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      action: 'REMOVE',
+      resource: 'user',
+      payload: { targetId: member.id },
     });
   });
 

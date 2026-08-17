@@ -33,3 +33,7 @@ export async function updateMemberRole(
 export async function removeMember(id: string): Promise<void> {
   await apiFetch<unknown>(`/users/${id}`, { method: 'DELETE' });
 }
+
+export async function inviteMember(id: string): Promise<void> {
+  await apiFetch<unknown>(`/users/${id}/invite`, { method: 'POST' });
+}

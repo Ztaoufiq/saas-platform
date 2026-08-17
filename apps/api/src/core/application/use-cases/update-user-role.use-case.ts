@@ -1,9 +1,13 @@
 import { User, UserRole } from '../../domain/user.entity';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
+import type { AuditGateway } from '../ports/audit-gateway';
 import type { UserRepository } from '../ports/user.repository';
 
 export class UpdateUserRoleUseCase {
-  constructor(private readonly userRepository: UserRepository) {}
+  constructor(
+    private readonly userRepository: UserRepository,
+    private readonly auditGateway: AuditGateway,
+  ) {}
 
   async execute(input: {
     tenantId: string;
@@ -60,6 +64,15 @@ export class UpdateUserRoleUseCase {
     if (!updated) {
       throw new NotFoundError('User', input.userId);
     }
+
+    await this.auditGateway.emit({
+      tenantId: input.tenantId,
+      actorId: input.actorId,
+      action: 'UPDATE_ROLE',
+      resource: 'user',
+      payload: { targetId: input.userId, role: input.role },
+    });
+
     return updated;
   }
 }
