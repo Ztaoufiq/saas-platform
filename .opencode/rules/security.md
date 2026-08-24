@@ -17,6 +17,18 @@
 - Toute route accédant à des données utilisateur porte `JwtAuthGuard`.
 - Le contrôle d'accès repose sur le `tenantId` et le `role`.
 
+## Rate limiting (anti-abus)
+
+- Toute l'API est protégée par un garde global `@nestjs/throttler`
+  (`THROTTLE_ENABLED`, `THROTTLE_TTL_SECONDS`, `THROTTLE_LIMIT`).
+- Tracking par IP en v1 : ne JAMAIS cléfer sur le JWT non vérifié ou le
+  header `x-tenant-id` (empoisonnement de bucket) — quotas tenant/user
+  uniquement en guards route-scoped APRÈS `JwtAuthGuard`.
+- `TRUST_PROXY` doit refléter la topologie réelle des proxies (ALB = 1 saut) ;
+  valeur mal calibrée = spoofing `X-Forwarded-For` et bypass du limiteur.
+- Le kill-switch `THROTTLE_ENABLED=false` est interdit de fait en production :
+  il déclenche une erreur au bootstrap.
+
 ## Multi-tenant (isolation critique)
 
 - L'utilisateur ne peut jamais accéder aux données d'un autre tenant.

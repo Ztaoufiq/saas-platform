@@ -29,6 +29,8 @@
   validation partagée dans `packages/shared-auth`.
 - **Événements domaine** : port `DomainEventPublisher` + file `events`
   (`user.registered`, `project.created`).
+- **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
+  `THROTTLE_ENABLED`, `TRUST_PROXY` pour les proxies).
 - Préfixe API : `/api/v1` ; Swagger sur `/api/docs`.
 
 ## Infra (production)
