@@ -1,0 +1,113 @@
+# Suivi des tâches — SaaS Multi-Tenant
+
+> Ce fichier sert de mémoire entre les sessions.  
+> À chaque reprise, demander : « Lis TASKS.md et continue là où on en était »
+
+---
+
+## ✅ Terminé
+
+- [x] **Monorepo** : Structure npm workspaces (apps/api, apps/web, packages/shared, packages/config)
+- [x] **Docker Compose** : PostgreSQL 16, MongoDB 7, Redis 7
+- [x] **Clean Architecture API** : core/domain, core/application (use cases + ports), infra/ (adapters), modules/ (composition root)
+- [x] **Domaine Tenants** : Entité, create + get by ID/slug, slug unique, validation
+- [x] **Domaine Users** : Entité, register, list, update role (RBAC owner/admin/member), remove, invite (email queue)
+- [x] **Domaine Projects** : Entité, CRUD complet, slug unique par tenant, audit logging
+- [x] **Auth OAuth2 + JWT** : Authorization Code flow, JWT issuance, one-time code exchange via Redis cache
+- [x] **Multi-tenant isolation** : TenantGuard (x-tenant-id header vs JWT), tous les repos filtrent par tenantId
+- [x] **Audit Logging** : BullMQ queue → processor → MongoDB persistence
+- [x] **Email** : BullMQ queue → processor → LoggerEmailSender (stub)
+- [x] **Cache Redis** : @nestjs/cache-manager + Keyv
+- [x] **Frontend Next.js** : Login, OAuth callback, dashboard, members (role change/remove/invite), projects (create/list/delete)
+- [x] **Shared Library** : Constantes (queues, Redis keys, API config) + types (TenantId, UserId, ApiResponse, Paginated)
+- [x] **Tests unitaires** : 21 fichiers .spec.ts (tous les use cases + infra + guards + services)
+- [x] **Tests e2e** : 6 suites (app, auth-isolation, tenants, users, projects, audit-queue)
+- [x] **CI/CD** : GitLab CI (lint, test, build, docker push to ECR)
+- [x] **Infrastructure** : Terraform (VPC, EKS, RDS, DocumentDB, ElastiCache, ECR, S3) + Helm charts
+- [x] **Swagger** : Documentation API sur /api/docs
+
+---
+
+## 🔧 En cours
+
+> *Aucune tâche en cours actuellement*
+
+---
+
+## 📋 À faire
+
+### Priorité Haute
+- [ ] **Email réel** : Remplacer LoggerEmailSender par un vrai sender SMTP (ex: AWS SES, Resend, Nodemailer)
+- [ ] **Frontend Tests** : Ajouter des tests pour apps/web (Jest + React Testing Library ou Playwright e2e)
+- [ ] **Refresh Token** : Implémenter la rotation des refresh tokens (la config existe mais n'est pas câblée)
+
+### Priorité Moyenne
+- [ ] **Module Facturation** : Entités Invoice/Subscription, use cases, CRUD, webhook Stripe
+- [ ] **Module Analytics** : Tableaux de bord, métriques par tenant
+- [x] **Rate Limiting** : Protection API contre les abus (ThrottlerModule NestJS)
+- [ ] **Logging structuré** : Winston/Pino avec correlation IDs
+- [ ] **Intégration n8n** : Workflow automation self-hosté sur EKS. Ports & adapter dans core/infra, webhook REST endpoint pour déclencher les workflows, isolation multi-tenant (tenantId dans chaque workflow). Cas d'usage : audit notifications, onboarding automatique, alertes error rate, data export. Déploiement Terraform + Helm.
+
+### Priorité Basse
+- [ ] **README.md** : Documentation complète du projet (setup, architecture, contribution)
+- [ ] **Monitoring** : Prometheus metrics + Grafana dashboards
+- [ ] **Migration scripts** : TypeORM migrations versionnées
+- [ ] **Performance** : Query optimization, pagination curseur, index review
+
+---
+
+## 🗺️ Feuille de route — Microservices
+
+> Stratégie retenue (2026-08-23) : **monolithe modulaire d'abord**, extraction
+> progressive (« strangler ») uniquement si un driver réel apparaît
+> (équipes multiples, scaling divergent entre modules, déploiements indépendants).
+> Ne pas lancer la Phase 1 sans ces prérequis : logging structuré +
+> correlation IDs, migrations versionnées, monitoring (déjà listés ci-dessus).
+
+### Phase 0 — Monolithe « microservice-ready » (sans rien casser)
+
+- [x] **Règle de découplage** : ESLint `no-restricted-imports` interdisant les imports directs entre `modules/*` — toute communication inter-modules passe par les ports du `core/`
+- [x] **Package `shared-auth`** : extraire la vérification JWT + logique du `TenantGuard` vers `packages/shared-auth`, réutilisable par de futurs services
+- [x] **Événements domaine** : publier des événements (`user.registered`, `project.created`) depuis les use cases vers les files existantes, pour habituer le code au modèle message-driven
+
+### Phase 1 — Extraction progressive (uniquement si drivers confirmés)
+
+- [ ] **Extraction workers** : `audit.processor` et `email.processor` → services séparés consommant BullMQ (risque minimal : communication déjà asynchrone via Redis)
+- [ ] **Service Facturation** : naître extrait plutôt que migrer — nouveau bounded context avec DB dédiée, webhook Stripe = événements, contrat dans `packages/shared`
+- [ ] **API Gateway** : routage central vers les services ; le BFF Next.js (route handlers `apps/web`) sert d'edge naturel en attendant
+- [ ] **Observabilité distribuée** : correlation IDs propagés dans les messages BullMQ + tracing inter-services (prérequis dur pour déboguer multi-services)
+
+---
+
+## 📊 Statistiques du projet
+
+| Composant | Nombre |
+|-----------|--------|
+| Use Cases | 13 |
+| Ports (interfaces) | 9 (dont `DOMAIN_EVENT_PUBLISHER`) |
+| Controllers | 5 (auth, tenants, users, projects, health) |
+| Domain Entities | 3 (Tenant, User, Project) |
+| Files BullMQ | 3 (audit, email, events) |
+| Tests unitaires | 26 suites / 96 tests (24 API + 2 shared-auth) |
+| Tests e2e | 6 suites |
+| Frontend Pages | 7 (/, /login, /callback, /dashboard, /members, /projects, /layout) |
+| API Route Handlers (BFF) | 5 |
+
+---
+
+## 🔄 Journal des sessions
+
+| Date | Résumé |
+|------|--------|
+| 2026-08-17 | Création du fichier TASKS.md, état initial du projet documenté |
+| 2026-08-20 | Ajout intégration n8n (workflow automation) dans les tâches à faire |
+| 2026-08-23 | Ajout feuille de route microservices : Phase 0 (monolithe « microservice-ready »), Phase 1 (extraction strangler conditionnelle) |
+| 2026-08-23 | Phase 0 / Règle de découplage : `apps/api/eslint.config.mjs` bloque les imports inter-modules (`no-restricted-imports`, modules détectés dynamiquement). Validé reviewer + tester. Limites connues : imports dynamiques, chemins à segments intercalés (`../../modules/x`), profondeur relative > 2 |
+| 2026-08-23 | Phase 0 / Package `shared-auth` (@saas/shared-auth) créé : fonctions pures `validateAccessTokenPayload` + `assertTenantAccess`, erreurs typées, zéro dépendance framework. Adaptateurs API amincis (jwt.strategy, TenantGuard), messages HTTP inchangés. Dockerfiles api/web corrigés (build du package avant l'API — TS2307 détecté en review). Cycle review : 1 refus → corrections → APPROUVÉ. Tests : +12 unit (package), 68 API intacts |
+| 2026-08-23 | Phase 0 / Événements domaine : port `DomainEventPublisher` + file BullMQ `events` (processor stub qui logue sans exposer le payload). `user.registered` publié uniquement à la création réelle, `project.created` après succès. Reviewer APPROUVÉ ; typage durci (`type: DomainEventType`). Remarques suivi : pattern outbox quand de vrais consommateurs arriveront, minimisation PII si bus inter-services, test BullMQ réel à rejouer avec Redis dispo. Tests : 22 suites / 70 API |
+| 2026-08-23 | Mise à jour de la documentation après Phase 0 : README (package shared-auth, commandes), AGENTS.md (règle d'or n°7 frontières de modules), docs/rules/contexts architecture + événements domaine, statistiques à jour (9 ports, 24 suites / 82 tests) |
+| 2026-08-23 | Rate limiting : @nestjs/throttler v6.5.0 en garde globale APP_GUARD. Tracking IP-only v1 (clé user/tenant usurpable avant JWT guard — documenté). Kill-switch THROTTLE_ENABLED (e2e forcés off), THROTTLE_TTL_SECONDS/LIMIT env-driven, TRUST_PROXY validé et normalisé (crash 'true' corrigé en review), warning au boot si désactivé en prod. @SkipThrottle health, @Throttle strict sur routes auth publiques + Swagger 429. Test comportemental permanent (429 / SkipThrottle / kill-switch). Cycle review : 1 refus → corrections → APPROUVÉ. Tests API : 24 suites / 84. Suivi : storage Redis multi-réplicas, quotas tenant/user post-auth |
+
+---
+
+*Mis à jour : 2026-08-23*
