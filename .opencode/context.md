@@ -27,6 +27,11 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 ## État actuel
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
-  (constantes, types) et `packages/config` (tsconfig/eslint partagés).
-- API : auth OAuth2, tenants, users, audit logs (Mongo), files Redis (BullMQ).
+  (constantes, types), `packages/shared-auth` (validation JWT + isolation
+  tenant, framework-free) et `packages/config` (tsconfig/eslint partagés).
+- API : auth OAuth2, tenants, users, projects, audit logs (Mongo), files
+  Redis (BullMQ : `audit`, `email`, `events`), événements domaine
+  (`user.registered`, `project.created`).
+- Frontières de modules appliquées par ESLint : aucun import direct entre
+  `src/modules/*`, communication uniquement via les ports du `core/`.
 - Web : pages login, callback OAuth2, dashboard protégé.

@@ -5,6 +5,9 @@
 - **npm workspaces** : `apps/*` et `packages/*`.
 - `packages/shared` (@saas/shared) : constantes et types partagés entre
   frontend et backend.
+- `packages/shared-auth` (@saas/shared-auth) : validation des claims JWT et
+  règle d'isolation tenant, 100 % framework-free (réutilisable par de futurs
+  services).
 - `packages/config` (@saas/config) : tsconfig et config ESLint partagés.
 
 ## Frontend — `apps/web`
@@ -21,8 +24,11 @@
 - **PostgreSQL** via TypeORM (tenants, users).
 - **MongoDB/DocumentDB** via Mongoose (audit logs).
 - **Redis** : cache (`@nestjs/cache-manager` + Keyv/`@keyv/redis`) et files
-  (BullMQ : `audit`, `email`).
-- **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`).
+  (BullMQ : `audit`, `email`, `events`).
+- **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`) ; logique de
+  validation partagée dans `packages/shared-auth`.
+- **Événements domaine** : port `DomainEventPublisher` + file `events`
+  (`user.registered`, `project.created`).
 - Préfixe API : `/api/v1` ; Swagger sur `/api/docs`.
 
 ## Infra (production)

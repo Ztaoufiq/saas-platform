@@ -11,6 +11,7 @@ bases PostgreSQL + MongoDB, cache/files Redis.
 | `apps/api`        | NestJS 11     | API REST (`/api/v1`, Swagger `/api/docs`), Clean Architecture (`core/`, `infra/`, `modules/`) |
 | `apps/web`        | Next.js 15    | Frontend App Router (login OAuth2, callback, dashboard protégé) |
 | `packages/shared` | TypeScript    | Constantes et types partagés frontend / backend             |
+| `packages/shared-auth` | TypeScript | Validation JWT + isolation tenant, framework-free (réutilisable par de futurs services) |
 | `packages/config` | TypeScript    | Configurations tsconfig et ESLint partagées                 |
 
 ## Prérequis
@@ -35,11 +36,11 @@ npm run dev
 | Commande           | Description                                    |
 | ------------------ | ---------------------------------------------- |
 | `npm run dev`      | Démarre API + Web en parallèle                 |
-| `npm run lint`     | ESLint (api + web)                             |
-| `npm run typecheck`| TypeScript `--noEmit` (api + web)              |
-| `npm test`         | Tests unitaires (API)                          |
+| `npm run lint`     | ESLint (packages + api + web)                  |
+| `npm run typecheck`| TypeScript `--noEmit` (packages + api + web)   |
+| `npm test`         | Tests unitaires (packages + API)               |
 | `npm run test:e2e` | Tests e2e (API, bases requises)                |
-| `npm run build`    | Build de production (API + Web)                |
+| `npm run build`    | Build de production (packages + API + Web)     |
 
 ## Configuration
 
@@ -66,7 +67,8 @@ npm run dev
 │   └── web/          # Frontend Next.js (App Router)
 ├── packages/
 │   ├── config/       # tsconfig / ESLint partagés
-│   └── shared/       # constantes & types partagés
+│   ├── shared/       # constantes & types partagés
+│   └── shared-auth/  # validation JWT + isolation tenant (framework-free)
 ├── infra/
 │   ├── terraform/    # Infrastructure AWS (EKS, RDS, DocumentDB, Redis, S3, ECR)
 │   └── helm/         # Charts Helm (api, web)

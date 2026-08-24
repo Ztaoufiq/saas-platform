@@ -11,9 +11,13 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 - **Utilisateurs** : membres d'un tenant, avec un rôle
   (`owner`, `admin`, `member`).
 - **Authentification** : OAuth2 externe + JWT ; le `tenantId` est embarqué
-  dans le JWT et vérifié par `TenantGuard`.
+  dans le JWT et vérifié par `TenantGuard` (logique partagée dans
+  `packages/shared-auth`).
 - **Audit** : journalisation des actions (documents MongoDB) enregistrées via
   la file Redis (BullMQ).
+- **Événements domaine** : `user.registered` et `project.created` publiés
+  depuis les use cases vers la file `events` (consommation stub, préparation
+  message-driven).
 
 ## Contraintes métier
 
