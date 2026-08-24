@@ -1,6 +1,10 @@
 import { NotFoundError } from '../../errors/domain-error';
 import { Tenant } from '../../domain/tenant.entity';
 import { User, UserRole } from '../../domain/user.entity';
+import {
+  DOMAIN_EVENT_TYPES,
+  type DomainEventPublisher,
+} from '../../application/ports/domain-event-publisher';
 import { TenantRepository } from '../../application/ports/tenant.repository';
 import { UserRepository } from '../../application/ports/user.repository';
 import { RegisterUserUseCase } from './register-user.use-case';
@@ -20,8 +24,15 @@ describe('RegisterUserUseCase', () => {
     updateRole: jest.fn(),
     delete: jest.fn(),
   };
+  const domainEventPublisher: DomainEventPublisher = {
+    publish: jest.fn(),
+  };
 
-  const useCase = new RegisterUserUseCase(userRepo, tenantRepo);
+  const useCase = new RegisterUserUseCase(
+    userRepo,
+    tenantRepo,
+    domainEventPublisher,
+  );
 
   const input = {
     tenantId: 'tenant-1',
@@ -71,6 +82,17 @@ describe('RegisterUserUseCase', () => {
       displayName: 'John Doe',
       role: UserRole.Owner,
     });
+    expect(domainEventPublisher.publish).toHaveBeenCalledTimes(1);
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith({
+      type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
+      tenantId: 'tenant-1',
+      occurredAt: expect.any(String),
+      payload: {
+        userId: 'user-1',
+        email: 'john@acme.com',
+        role: UserRole.Owner,
+      },
+    });
   });
 
   it('crée les utilisateurs suivants en tant que member', async () => {
@@ -95,6 +117,17 @@ describe('RegisterUserUseCase', () => {
       displayName: 'John Doe',
       role: UserRole.Member,
     });
+    expect(domainEventPublisher.publish).toHaveBeenCalledTimes(1);
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith({
+      type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
+      tenantId: 'tenant-1',
+      occurredAt: expect.any(String),
+      payload: {
+        userId: 'user-2',
+        email: 'john@acme.com',
+        role: UserRole.Member,
+      },
+    });
   });
 
   it('retourne l’utilisateur existant si l’email est déjà pris', async () => {
@@ -113,6 +146,7 @@ describe('RegisterUserUseCase', () => {
     expect(result).toBe(existing);
     expect(userRepo.countByTenant).not.toHaveBeenCalled();
     expect(userRepo.create).not.toHaveBeenCalled();
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
   });
 
   it('lève NotFoundError si le tenant n’existe pas', async () => {
@@ -122,5 +156,6 @@ describe('RegisterUserUseCase', () => {
     expect(userRepo.findByEmail).not.toHaveBeenCalled();
     expect(userRepo.countByTenant).not.toHaveBeenCalled();
     expect(userRepo.create).not.toHaveBeenCalled();
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
   });
 });

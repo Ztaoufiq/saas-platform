@@ -1,5 +1,9 @@
 import { NotFoundError } from '../../errors/domain-error';
 import { User, UserRole } from '../../domain/user.entity';
+import {
+  DOMAIN_EVENT_TYPES,
+  type DomainEventPublisher,
+} from '../ports/domain-event-publisher';
 import type { TenantRepository } from '../ports/tenant.repository';
 import type { UserRepository } from '../ports/user.repository';
 
@@ -7,6 +11,7 @@ export class RegisterUserUseCase {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly tenantRepository: TenantRepository,
+    private readonly domainEventPublisher: DomainEventPublisher,
   ) {}
 
   async execute(input: {
@@ -33,11 +38,20 @@ export class RegisterUserUseCase {
       tenantId: input.tenantId,
     });
 
-    return this.userRepository.create({
+    const user = await this.userRepository.create({
       tenantId: input.tenantId,
       email: input.email,
       displayName: input.displayName,
       role: count === 0 ? UserRole.Owner : UserRole.Member,
     });
+
+    await this.domainEventPublisher.publish({
+      type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
+      tenantId: input.tenantId,
+      occurredAt: new Date().toISOString(),
+      payload: { userId: user.id, email: user.email, role: user.role },
+    });
+
+    return user;
   }
 }

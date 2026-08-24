@@ -1,5 +1,9 @@
 import type { ProjectRepository } from '../../application/ports/project.repository';
 import type { AuditGateway } from '../../application/ports/audit-gateway';
+import {
+  DOMAIN_EVENT_TYPES,
+  type DomainEventPublisher,
+} from '../../application/ports/domain-event-publisher';
 import { Project } from '../../domain/project.entity';
 import { ConflictError } from '../../errors/domain-error';
 import { CreateProjectUseCase } from './create-project.use-case';
@@ -14,8 +18,15 @@ describe('CreateProjectUseCase', () => {
     delete: jest.fn(),
   };
   const auditGateway: AuditGateway = { emit: jest.fn() };
+  const domainEventPublisher: DomainEventPublisher = {
+    publish: jest.fn(),
+  };
 
-  const useCase = new CreateProjectUseCase(repo, auditGateway);
+  const useCase = new CreateProjectUseCase(
+    repo,
+    auditGateway,
+    domainEventPublisher,
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -58,6 +69,17 @@ describe('CreateProjectUseCase', () => {
       resource: 'project',
       payload: { projectId: '1' },
     });
+    expect(domainEventPublisher.publish).toHaveBeenCalledTimes(1);
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith({
+      type: DOMAIN_EVENT_TYPES.PROJECT_CREATED,
+      tenantId: 'tenant-a',
+      occurredAt: expect.any(String),
+      payload: {
+        projectId: '1',
+        name: 'Website redesign',
+        slug: 'website-redesign',
+      },
+    });
   });
 
   it('lève un ConflictError si le slug existe déjà dans le tenant', async () => {
@@ -81,5 +103,6 @@ describe('CreateProjectUseCase', () => {
     ).rejects.toBeInstanceOf(ConflictError);
     expect(repo.create).not.toHaveBeenCalled();
     expect(auditGateway.emit).not.toHaveBeenCalled();
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
   });
 });

@@ -1,12 +1,17 @@
 import { Project } from '../../domain/project.entity';
 import { ConflictError } from '../../errors/domain-error';
 import type { AuditGateway } from '../ports/audit-gateway';
+import {
+  DOMAIN_EVENT_TYPES,
+  type DomainEventPublisher,
+} from '../ports/domain-event-publisher';
 import type { ProjectRepository } from '../ports/project.repository';
 
 export class CreateProjectUseCase {
   constructor(
     private readonly projectRepository: ProjectRepository,
     private readonly auditGateway: AuditGateway,
+    private readonly domainEventPublisher: DomainEventPublisher,
   ) {}
 
   async execute(input: {
@@ -40,6 +45,13 @@ export class CreateProjectUseCase {
       action: 'CREATE',
       resource: 'project',
       payload: { projectId: project.id },
+    });
+
+    await this.domainEventPublisher.publish({
+      type: DOMAIN_EVENT_TYPES.PROJECT_CREATED,
+      tenantId: input.tenantId,
+      occurredAt: new Date().toISOString(),
+      payload: { projectId: project.id, name: project.name, slug: project.slug },
     });
 
     return project;

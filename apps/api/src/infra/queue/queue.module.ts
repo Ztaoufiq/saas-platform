@@ -3,13 +3,16 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { QUEUES } from '@saas/shared';
 import { AUDIT_GATEWAY } from '../../core/application/ports/audit-gateway';
+import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
 import { EMAIL_QUEUE } from '../../core/application/ports/email-queue';
 import { EMAIL_SENDER } from '../../core/application/ports/email-sender';
 import { LoggerEmailSender } from '../email/logger-email.sender';
 import { AuditProcessor } from './audit.processor';
 import { BullMqAuditGateway } from './audit.gateway';
+import { BullMqDomainEventPublisher } from './domain-event.publisher';
 import { EmailProcessor } from './email.processor';
 import { BullMqEmailQueue } from './email.queue';
+import { EventsProcessor } from './events.processor';
 
 @Module({
   imports: [
@@ -25,14 +28,17 @@ import { BullMqEmailQueue } from './email.queue';
     }),
     BullModule.registerQueue({ name: QUEUES.AUDIT }),
     BullModule.registerQueue({ name: QUEUES.EMAIL }),
+    BullModule.registerQueue({ name: QUEUES.EVENTS }),
   ],
   providers: [
     AuditProcessor,
     EmailProcessor,
+    EventsProcessor,
     { provide: EMAIL_QUEUE, useClass: BullMqEmailQueue },
     { provide: AUDIT_GATEWAY, useClass: BullMqAuditGateway },
     { provide: EMAIL_SENDER, useClass: LoggerEmailSender },
+    { provide: DOMAIN_EVENT_PUBLISHER, useClass: BullMqDomainEventPublisher },
   ],
-  exports: [BullModule, EMAIL_QUEUE, AUDIT_GATEWAY],
+  exports: [BullModule, EMAIL_QUEUE, AUDIT_GATEWAY, DOMAIN_EVENT_PUBLISHER],
 })
 export class QueueModule {}

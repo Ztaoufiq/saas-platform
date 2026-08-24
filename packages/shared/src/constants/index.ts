@@ -14,4 +14,5 @@ export const REDIS_KEYS = {
 export const QUEUES = {
   EMAIL: 'email',
   AUDIT: 'audit',
+  EVENTS: 'events',
 } as const;

@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { QueueModule } from '../../infra/queue/queue.module';
 import { AUDIT_GATEWAY } from '../../core/application/ports/audit-gateway';
 import type { AuditGateway } from '../../core/application/ports/audit-gateway';
+import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../../core/application/ports/domain-event-publisher';
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import type { ProjectRepository } from '../../core/application/ports/project.repository';
 import { CreateProjectUseCase } from '../../core/application/use-cases/create-project.use-case';
@@ -17,9 +19,12 @@ import { ProjectsController } from './projects.controller';
   providers: [
     {
       provide: CreateProjectUseCase,
-      useFactory: (repo: ProjectRepository, audit: AuditGateway) =>
-        new CreateProjectUseCase(repo, audit),
-      inject: [PROJECT_REPOSITORY, AUDIT_GATEWAY],
+      useFactory: (
+        repo: ProjectRepository,
+        audit: AuditGateway,
+        events: DomainEventPublisher,
+      ) => new CreateProjectUseCase(repo, audit, events),
+      inject: [PROJECT_REPOSITORY, AUDIT_GATEWAY, DOMAIN_EVENT_PUBLISHER],
     },
     {
       provide: GetProjectUseCase,

@@ -15,6 +15,9 @@ import { JwtStrategy } from '../../infra/auth/jwt.strategy';
 import { OAuth2Client } from '../../infra/auth/oauth2.client';
 import { RedisCacheModule } from '../../infra/cache/redis-cache.module';
 import { OAuthExchangeService } from '../../infra/cache/oauth-exchange.service';
+import { QueueModule } from '../../infra/queue/queue.module';
+import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../../core/application/ports/domain-event-publisher';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 
@@ -23,6 +26,7 @@ import { AuthService } from './auth.service';
     ConfigModule,
     PassportModule,
     RedisCacheModule,
+    QueueModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -56,9 +60,12 @@ import { AuthService } from './auth.service';
     },
     {
       provide: RegisterUserUseCase,
-      useFactory: (userRepo: UserRepository, tenantRepo: TenantRepository) =>
-        new RegisterUserUseCase(userRepo, tenantRepo),
-      inject: [USER_REPOSITORY, TENANT_REPOSITORY],
+      useFactory: (
+        userRepo: UserRepository,
+        tenantRepo: TenantRepository,
+        events: DomainEventPublisher,
+      ) => new RegisterUserUseCase(userRepo, tenantRepo, events),
+      inject: [USER_REPOSITORY, TENANT_REPOSITORY, DOMAIN_EVENT_PUBLISHER],
     },
   ],
   exports: [JwtModule],
