@@ -1,4 +1,6 @@
+import { ConfigService } from '@nestjs/config';
 import { registerAs } from '@nestjs/config';
+import type { ThrottlerModuleOptions } from '@nestjs/throttler';
 
 export const databaseConfig = registerAs('database', () => ({
   postgres: {
@@ -35,3 +37,29 @@ export const oauthConfig = registerAs('oauth', () => ({
 export const corsConfig = registerAs('cors', () => ({
   origins: process.env.CORS_ORIGINS ?? '',
 }));
+
+export const throttleConfig = registerAs('throttle', () => ({
+  // @nestjs/throttler v6 expects ttl in MILLISECONDS (its own seconds()
+  // helper multiplies by 1000); the env var stays in seconds for readability
+  // and is converted here.
+  enabled: (process.env.THROTTLE_ENABLED ?? 'true') !== 'false',
+  ttlMs: Number(process.env.THROTTLE_TTL_SECONDS ?? 60) * 1000,
+  limit: Number(process.env.THROTTLE_LIMIT ?? 100),
+}));
+
+// Maps the throttle config to the throttler module options. Shared by
+// AppModule and behavioral tests so the wiring is defined in one place.
+export function buildThrottlerOptions(
+  config: ConfigService,
+): ThrottlerModuleOptions {
+  const enabled = config.get<boolean>('throttle.enabled', true);
+  const ttlMs = config.get<number>('throttle.ttlMs', 60_000);
+  const limit = config.get<number>('throttle.limit', 100);
+
+  // With an empty throttlers array the global guard becomes a no-op:
+  // canActivate() iterates over zero throttlers and always allows, so
+  // THROTTLE_ENABLED=false fully disables rate limiting (tests, incidents).
+  return {
+    throttlers: enabled ? [{ ttl: ttlMs, limit }] : [],
+  };
+}

@@ -1,7 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
+// LB/Kubernetes probes must never receive 429 responses.
 @ApiTags('health')
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   @Get()

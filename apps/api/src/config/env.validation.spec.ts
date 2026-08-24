@@ -25,6 +25,7 @@ describe('validateConfig', () => {
     OAUTH_REDIRECT_URI: 'http://localhost:3001/api/v1/auth/oauth/callback',
     WEB_APP_URL: 'http://localhost:3000',
     CORS_ORIGINS: 'http://localhost:3000',
+    TRUST_PROXY: '1',
   };
 
   function withoutKey(
@@ -36,26 +37,113 @@ describe('validateConfig', () => {
     return copy;
   }
 
-  it('keeps CORS_ORIGINS and WEB_APP_URL so they reach process.env', () => {
+  it('keeps CORS_ORIGINS, WEB_APP_URL and TRUST_PROXY so they reach process.env', () => {
     const validated = validateConfig(validConfig);
 
     expect(validated).toBeInstanceOf(EnvironmentVariables);
     expect(validated.CORS_ORIGINS).toBe('http://localhost:3000');
     expect(validated.WEB_APP_URL).toBe('http://localhost:3000');
+    expect(validated.TRUST_PROXY).toBe('1');
   });
 
-  it('treats CORS_ORIGINS and WEB_APP_URL as optional', () => {
+  it('treats CORS_ORIGINS, WEB_APP_URL and TRUST_PROXY as optional', () => {
     const validated = validateConfig(
-      withoutKey(withoutKey(validConfig, 'CORS_ORIGINS'), 'WEB_APP_URL'),
+      withoutKey(
+        withoutKey(withoutKey(validConfig, 'CORS_ORIGINS'), 'WEB_APP_URL'),
+        'TRUST_PROXY',
+      ),
     );
 
     expect(validated.CORS_ORIGINS).toBeUndefined();
     expect(validated.WEB_APP_URL).toBeUndefined();
+    expect(validated.TRUST_PROXY).toBeUndefined();
   });
 
   it('throws when a required variable is missing', () => {
     expect(() =>
       validateConfig(withoutKey(validConfig, 'JWT_SECRET')),
     ).toThrow('Configuration invalide');
+  });
+
+  it('applies throttle defaults when throttle variables are absent', () => {
+    const validated = validateConfig(
+      withoutKey(
+        withoutKey(
+          withoutKey(validConfig, 'THROTTLE_ENABLED'),
+          'THROTTLE_TTL_SECONDS',
+        ),
+        'THROTTLE_LIMIT',
+      ),
+    );
+
+    expect(validated.THROTTLE_ENABLED).toBe(true);
+    expect(validated.THROTTLE_TTL_SECONDS).toBe(60);
+    expect(validated.THROTTLE_LIMIT).toBe(100);
+  });
+
+  it('parses throttle variables when provided', () => {
+    const validated = validateConfig({
+      ...validConfig,
+      THROTTLE_ENABLED: 'False',
+      THROTTLE_TTL_SECONDS: '30',
+      THROTTLE_LIMIT: '10',
+    });
+
+    expect(validated.THROTTLE_ENABLED).toBe(false);
+    expect(validated.THROTTLE_TTL_SECONDS).toBe(30);
+    expect(validated.THROTTLE_LIMIT).toBe(10);
+  });
+
+  it('rejects invalid throttle variables', () => {
+    expect(() =>
+      validateConfig({ ...validConfig, THROTTLE_ENABLED: 'maybe' }),
+    ).toThrow('Configuration invalide');
+
+    expect(() =>
+      validateConfig({ ...validConfig, THROTTLE_TTL_SECONDS: 'abc' }),
+    ).toThrow('Configuration invalide');
+
+    expect(() =>
+      validateConfig({ ...validConfig, THROTTLE_LIMIT: '0' }),
+    ).toThrow('Configuration invalide');
+  });
+
+  it('accepts supported TRUST_PROXY shapes', () => {
+    const validValues = [
+      '10',
+      'true',
+      'false',
+      'loopback',
+      'uniquelocal',
+      '10.0.0.1',
+      '10.0.0.0/8',
+      '::1',
+      '10.0.0.0/8,172.16.0.0/12',
+    ];
+
+    for (const value of validValues) {
+      expect(() =>
+        validateConfig({ ...validConfig, TRUST_PROXY: value }),
+      ).not.toThrow();
+    }
+  });
+
+  it('rejects unbounded or malformed TRUST_PROXY values', () => {
+    const invalidValues = [
+      '0',
+      '11',
+      '-1',
+      'TRUE',
+      'proxy.internal',
+      '10.0.0.256',
+      '10.0.0.0/33',
+      '10.0.0.0/8,',
+    ];
+
+    for (const value of invalidValues) {
+      expect(() =>
+        validateConfig({ ...validConfig, TRUST_PROXY: value }),
+      ).toThrow('Configuration invalide');
+    }
   });
 });

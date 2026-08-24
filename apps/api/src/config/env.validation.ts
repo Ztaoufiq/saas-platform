@@ -1,13 +1,16 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Min,
   MinLength,
   validateSync,
 } from 'class-validator';
+import { IsValidTrustProxy } from './trust-proxy';
 
 export enum Environment {
   Development = 'development',
@@ -100,6 +103,38 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   CORS_ORIGINS?: string;
+
+  // Express "trust proxy" setting: required behind ALB/nginx so req.ip is the
+  // real client IP (otherwise every client shares the proxy's rate-limit
+  // bucket). Accepted shapes are enforced by IsValidTrustProxy; parseTrustProxy()
+  // normalizes them at bootstrap. Unset for local development.
+  @IsOptional()
+  @IsValidTrustProxy()
+  TRUST_PROXY?: string;
+
+  // Rate limiting (@nestjs/throttler). THROTTLE_ENABLED accepts "true"/"false"
+  // (case-insensitive); any other value fails the @IsBoolean check below.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  THROTTLE_ENABLED: boolean = true;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  THROTTLE_TTL_SECONDS: number = 60;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  THROTTLE_LIMIT: number = 100;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {
