@@ -11,6 +11,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/shared-auth/package.json packages/shared-auth/package.json
 COPY packages/config/package.json packages/config/package.json
 
 RUN npm ci --no-audit --no-fund
@@ -40,6 +41,7 @@ COPY package.json package-lock.json .npmrc ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/shared/package.json packages/shared/package.json
+COPY packages/shared-auth/package.json packages/shared-auth/package.json
 COPY packages/config/package.json packages/config/package.json
 
 RUN npm ci --omit=dev --no-audit --no-fund

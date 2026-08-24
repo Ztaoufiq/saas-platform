@@ -2,20 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-
-export interface JwtPayload {
-  sub: string;
-  tenantId: string;
-  email: string;
-  role: string;
-}
-
-export interface AuthenticatedUser {
-  id: string;
-  tenantId: string;
-  email: string;
-  role: string;
-}
+import { InvalidAccessTokenPayloadError, validateAccessTokenPayload } from '@saas/shared-auth';
+import type { AuthenticatedUser } from '@saas/shared-auth';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
@@ -27,15 +15,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  validate(payload: JwtPayload): AuthenticatedUser {
-    if (!payload.sub || !payload.tenantId) {
-      throw new UnauthorizedException('JWT invalide');
+  validate(payload: unknown): AuthenticatedUser {
+    try {
+      return validateAccessTokenPayload(payload);
+    } catch (error) {
+      if (error instanceof InvalidAccessTokenPayloadError) {
+        throw new UnauthorizedException('JWT invalide');
+      }
+      throw error;
     }
-    return {
-      id: payload.sub,
-      tenantId: payload.tenantId,
-      email: payload.email,
-      role: payload.role,
-    };
   }
 }

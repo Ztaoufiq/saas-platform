@@ -1,8 +1,8 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
-import type { AuthenticatedUser } from './jwt.strategy';
+import type { AuthenticatedUser } from '@saas/shared-auth';
 
-export type { AuthenticatedUser } from './jwt.strategy';
+export type { AuthenticatedUser };
 
 export interface AuthenticatedRequest extends Request {
   user: AuthenticatedUser;

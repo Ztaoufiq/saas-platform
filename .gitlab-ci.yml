@@ -49,16 +49,18 @@ cache:
 .npm_ci: &npm_ci
   - npm ci --prefer-offline --no-audit --no-fund
 
-# @saas/shared est consommé par api/web via son build dist/ (exports NodeNext) :
-# il doit être construit AVANT tout typecheck, test ou build qui le résout.
-.build_shared: &build_shared
+# Les paquets internes (@saas/shared, @saas/shared-auth) sont consommés via
+# leur build dist/ (exports NodeNext) : ils doivent être construits AVANT tout
+# typecheck, test ou build qui les résout.
+.build_packages: &build_packages
   - npm run build -w @saas/shared
+  - npm run build -w @saas/shared-auth
 
 lint:
   stage: lint
   script:
     - *npm_ci
-    - *build_shared
+    - *build_packages
     - npm run lint
     - npm run typecheck
 
@@ -66,7 +68,7 @@ unit:
   stage: test
   script:
     - *npm_ci
-    - *build_shared
+    - *build_packages
     - npm run test
 
 e2e:
@@ -89,7 +91,7 @@ e2e:
     REDIS_PORT: "6379"
   before_script:
     - *npm_ci
-    - *build_shared
+    - *build_packages
     - export JWT_SECRET="$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)"
   script:
     - npm run test:e2e
@@ -98,7 +100,7 @@ build:
   stage: build
   script:
     - *npm_ci
-    - *build_shared
+    - *build_packages
     - npm run build
 
 docker:
