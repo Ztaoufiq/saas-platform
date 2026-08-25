@@ -58,6 +58,13 @@ export const emailConfig = registerAs('email', () => ({
   },
 }));
 
+export const logConfig = registerAs('log', () => ({
+  level: process.env.LOG_LEVEL ?? 'info',
+  format:
+    process.env.LOG_FORMAT ??
+    (process.env.NODE_ENV === 'production' ? 'json' : 'pretty'),
+}));
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(

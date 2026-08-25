@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import type { EmailMessage } from '../../core/application/ports/email-queue';
 import type { EmailSender } from '../../core/application/ports/email-sender';
+import { maskEmail } from '../../common/utils/mask-email';
 
 @Injectable()
 export class SmtpEmailSender implements EmailSender {
@@ -29,6 +30,10 @@ export class SmtpEmailSender implements EmailSender {
       subject: message.subject,
       text: message.text,
     });
-    this.logger.log(`Email sent to=${message.to} subject=${message.subject}`);
+    this.logger.log({
+      message: 'Email sent via SMTP',
+      to: maskEmail(message.to),
+      subject: message.subject,
+    });
   }
 }

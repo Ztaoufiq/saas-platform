@@ -10,8 +10,12 @@ export class EventsProcessor extends WorkerHost {
 
   async process(job: Job<DomainEvent>): Promise<void> {
     const { type, tenantId, occurredAt } = job.data;
-    this.logger.log(
-      `[event] type=${type} tenant=${tenantId} occurredAt=${occurredAt}`,
-    );
+    this.logger.log({
+      message: 'Domain event processed',
+      jobId: job.id,
+      type,
+      tenantId,
+      occurredAt,
+    });
   }
 }

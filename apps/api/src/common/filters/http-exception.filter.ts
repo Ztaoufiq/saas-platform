@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   DomainError,
   ForbiddenError,
@@ -20,7 +20,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
+    const request = ctx.getRequest<Request>();
     const response = ctx.getResponse<Response>();
+    const correlationId = (request as unknown as Record<string, unknown>)[
+      'correlationId'
+    ] as string | undefined;
+    const tenantId = request.headers['x-tenant-id'] as string | undefined;
 
     if (exception instanceof DomainError) {
       const status =
@@ -31,6 +36,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
             : exception instanceof InvalidRefreshTokenError
               ? HttpStatus.UNAUTHORIZED
               : HttpStatus.CONFLICT;
+      this.logger.warn({
+        message: 'Domain error',
+        error: exception.code,
+        statusCode: status,
+        method: request.method,
+        url: request.url,
+        correlationId,
+        tenantId,
+      });
       response.status(status).json({
         error: exception.code,
         message: exception.message,
@@ -40,12 +54,26 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
-      const body = exception.getResponse();
-      response.status(status).json(body);
+      this.logger.warn({
+        message: 'HTTP exception',
+        statusCode: status,
+        method: request.method,
+        url: request.url,
+        correlationId,
+        tenantId,
+      });
+      response.status(status).json(exception.getResponse());
       return;
     }
 
-    this.logger.error('Erreur non gérée', exception as Error);
+    this.logger.error({
+      message: 'Unhandled error',
+      method: request.method,
+      url: request.url,
+      correlationId,
+      tenantId,
+      err: exception as Error,
+    });
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
       error: 'INTERNAL_SERVER_ERROR',
       message: 'Une erreur inattendue est survenue',

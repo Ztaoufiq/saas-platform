@@ -9,7 +9,7 @@ describe('LoggerEmailSender', () => {
     jest.restoreAllMocks();
   });
 
-  it('ne lève pas et log le message', async () => {
+  it('does not throw and logs the message with masked PII', async () => {
     const loggerSpy = jest
       .spyOn(Logger.prototype, 'log')
       .mockImplementation(() => undefined);
@@ -21,7 +21,11 @@ describe('LoggerEmailSender', () => {
 
     await expect(sender.send(message)).resolves.toBeUndefined();
     expect(loggerSpy).toHaveBeenCalledWith(
-      '[email] to=member@acme.test subject=Invitation — SaaS Plateforme',
+      expect.objectContaining({
+        message: 'Email logged (stub)',
+        to: 'm***r@acme.test',
+        subject: 'Invitation — SaaS Plateforme',
+      }),
     );
   });
 });

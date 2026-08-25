@@ -46,7 +46,7 @@
 - [ ] **Module Facturation** : Entités Invoice/Subscription, use cases, CRUD, webhook Stripe
 - [ ] **Module Analytics** : Tableaux de bord, métriques par tenant
 - [x] **Rate Limiting** : Protection API contre les abus (ThrottlerModule NestJS)
-- [ ] **Logging structuré** : Winston/Pino avec correlation IDs
+- [x] **Logging structuré** : Pino (nestjs-pino) + correlation IDs (x-correlation-id), request logging interceptor, security logging (TenantGuard), PII masking (maskEmail), LOG_LEVEL/LOG_FORMAT env vars — session du 2026-08-25
 - [ ] **Intégration n8n** : Workflow automation self-hosté sur EKS. Ports & adapter dans core/infra, webhook REST endpoint pour déclencher les workflows, isolation multi-tenant (tenantId dans chaque workflow). Cas d'usage : audit notifications, onboarding automatique, alertes error rate, data export. Déploiement Terraform + Helm.
 
 ### Priorité Basse
@@ -89,7 +89,7 @@
 | Controllers | 5 (auth, tenants, users, projects, health) |
 | Domain Entities | 3 (Tenant, User, Project) |
 | Files BullMQ | 3 (audit, email, events) |
-| Tests unitaires | 26 suites / 96 tests (24 API + 2 shared-auth) |
+| Tests unitaires | 31 suites / 120 tests (API) + 10 suites / 64 tests (web) |
 | Tests e2e | 6 suites |
 | Frontend Pages | 7 (/, /login, /callback, /dashboard, /members, /projects, /layout) |
 | API Route Handlers (BFF) | 5 |
@@ -113,7 +113,8 @@
 | 2026-08-25 | Vérification Refresh Token : tâche déjà entièrement câblée (port, use case, store Redis hashé, controller, BFF cookies, e2e 328 lignes / 6 scénarios). Marquée [x] dans Priorité Haute. |
 | 2026-08-25 | Email réel : SmtpEmailSender (nodemailer) créé dans infra/email/, factory binding dans QueueModule (SMTP_HOST défini → SMTP, sinon fallback LoggerEmailSender), config SMTP optionnelle (6 vars), 3 tests unitaires. Reviewer APPROUVÉ, Tester VERT (108 tests, typecheck, lint, build). Sprint 1 : 2/3 terminé (Refresh Token ✅, Email réel ✅). |
 | 2026-08-25 | Frontend Tests : Vitest + jsdom installés, 64 tests dans 10 fichiers (lib api/auth/members/projects + BFF route handlers exchange/refresh/members/projects). Reviewer APPROUVÉ, Tester VERT (64 frontend + 108 API). Sprint 1 : 3/3 terminé ✅. |
+| 2026-08-25 | Logging structuré : Pino (nestjs-pino) + correlation IDs (x-correlation-id middleware), RequestLoggingInterceptor (method/url/statusCode/duration/correlationId/tenantId/userId), security logging dans TenantGuard (mismatch attempts), PII masking (maskEmail utilitaire partagé), LOG_LEVEL/LOG_FORMAT env vars. 4 fichiers créés (middleware, interceptor, utils, tests), 11 fichiers modifiés. Reviewer : 1 refus (DRY maskEmail) → corrections → APPROUVÉ. Tests : 31 suites / 120 tests API. |
 
 ---
 
-*Mis à jour : 2026-08-25*
+*Mis à jour : 2026-08-25 — Sprint 2 en cours (Logging structuré ✅)*

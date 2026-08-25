@@ -17,26 +17,32 @@ describe('EventsProcessor', () => {
     jest.clearAllMocks();
   });
 
-  it('journalise le type, le tenant et la date de l’événement reçu', async () => {
+  it('logs the type, tenant, and date of the received event', async () => {
     const loggerSpy = jest
       .spyOn(Logger.prototype, 'log')
       .mockImplementation(() => undefined);
-    const job = { data: event } as Job<DomainEvent>;
+    const job = { data: event, id: 'job-1' } as Job<DomainEvent>;
 
     await processor.process(job);
 
     expect(loggerSpy).toHaveBeenCalledWith(
-      '[event] type=user.registered tenant=tenant-1 occurredAt=2026-08-24T10:00:00.000Z',
+      expect.objectContaining({
+        message: 'Domain event processed',
+        type: 'user.registered',
+        tenantId: 'tenant-1',
+        occurredAt: '2026-08-24T10:00:00.000Z',
+        jobId: 'job-1',
+      }),
     );
     loggerSpy.mockRestore();
   });
 
-  it('ne journalise jamais le payload brut de l’événement', async () => {
-    let loggedMessage = '';
+  it('never logs the raw event payload', async () => {
+    let loggedArg: unknown;
     const loggerSpy = jest
       .spyOn(Logger.prototype, 'log')
-      .mockImplementation((message: unknown) => {
-        loggedMessage = String(message);
+      .mockImplementation((arg: unknown) => {
+        loggedArg = arg;
       });
     const data: DomainEvent = {
       ...event,
@@ -46,8 +52,9 @@ describe('EventsProcessor', () => {
 
     await processor.process(job);
 
-    expect(loggedMessage).not.toContain('passwordHash');
-    expect(loggedMessage).not.toContain('secret-hash');
+    const loggedStr = JSON.stringify(loggedArg);
+    expect(loggedStr).not.toContain('passwordHash');
+    expect(loggedStr).not.toContain('secret-hash');
     loggerSpy.mockRestore();
   });
 });

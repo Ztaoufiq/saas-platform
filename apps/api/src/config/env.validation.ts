@@ -170,6 +170,14 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   SMTP_FROM?: string;
+
+  @IsOptional()
+  @IsString()
+  LOG_LEVEL?: string;
+
+  @IsOptional()
+  @IsString()
+  LOG_FORMAT?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

@@ -1,17 +1,21 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import {
   ThrottlerGuard,
   ThrottlerModule,
 } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor';
+import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import {
   buildThrottlerOptions,
   corsConfig,
   databaseConfig,
   emailConfig,
   jwtConfig,
+  logConfig,
   oauthConfig,
   redisConfig,
   throttleConfig,
@@ -28,6 +32,24 @@ import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
+    LoggerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const level = config.get<string>('log.level', 'info');
+        const format = config.get<string>('log.format', 'pretty');
+        return {
+          pinoHttp: {
+            level,
+            transport:
+              format === 'pretty'
+                ? { target: 'pino-pretty', options: { colorize: true } }
+                : undefined,
+            silent: config.get<string>('NODE_ENV') === 'test',
+          },
+        };
+      },
+    }),
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
@@ -40,6 +62,7 @@ import { UsersModule } from './modules/users/users.module';
         corsConfig,
         throttleConfig,
         emailConfig,
+        logConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({
@@ -60,16 +83,18 @@ import { UsersModule } from './modules/users/users.module';
       provide: APP_FILTER,
       useClass: HttpExceptionFilter,
     },
-    // Global guard: runs before every route-scoped guard (including
-    // JwtAuthGuard), so request.user is not available yet. Tracking is IP-based
-    // only (default getTracker -> req.ip): keying buckets on unverified JWT
-    // claims or the x-tenant-id header would let callers poison other users'
-    // buckets (targeted DoS). User/tenant-scoped limits must be added later as
-    // route-level guards running after authentication.
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RequestLoggingInterceptor,
+    },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(CorrelationIdMiddleware).forRoutes('*');
+  }
+}

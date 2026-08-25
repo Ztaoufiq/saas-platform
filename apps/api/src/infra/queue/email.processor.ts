@@ -7,6 +7,7 @@ import {
   EMAIL_SENDER,
   type EmailSender,
 } from '../../core/application/ports/email-sender';
+import { maskEmail } from '../../common/utils/mask-email';
 
 @Processor(QUEUES.EMAIL)
 export class EmailProcessor extends WorkerHost {
@@ -21,6 +22,11 @@ export class EmailProcessor extends WorkerHost {
 
   async process(job: Job<EmailMessage>): Promise<void> {
     await this.emailSender.send(job.data);
-    this.logger.log(`[email] to=${job.data.to} subject=${job.data.subject}`);
+    this.logger.log({
+      message: 'Email sent',
+      jobId: job.id,
+      to: maskEmail(job.data.to),
+      subject: job.data.subject,
+    });
   }
 }

@@ -21,8 +21,12 @@ export class AuditProcessor extends WorkerHost {
 
   async process(job: Job<AuditLogEntry>): Promise<void> {
     await this.auditLogs.record(job.data);
-    this.logger.log(
-      `[audit] tenant=${job.data.tenantId} action=${job.data.action} resource=${job.data.resource}`,
-    );
+    this.logger.log({
+      message: 'Audit log recorded',
+      jobId: job.id,
+      tenantId: job.data.tenantId,
+      action: job.data.action,
+      resource: job.data.resource,
+    });
   }
 }

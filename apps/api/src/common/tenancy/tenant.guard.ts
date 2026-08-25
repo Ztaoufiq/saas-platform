@@ -1,12 +1,17 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { TenantMismatchError, assertTenantAccess } from '@saas/shared-auth';
 import { AuthenticatedRequest } from '../../infra/auth/current-user.decorator';
 import { TENANT_HEADER } from './tenant.decorator';
 
 @Injectable()
 export class TenantGuard implements CanActivate {
+  private readonly logger = new Logger(TenantGuard.name);
+
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const correlationId = (request as unknown as Record<string, unknown>)[
+      'correlationId'
+    ] as string | undefined;
     const tenantId = request.headers[TENANT_HEADER];
 
     if (Array.isArray(tenantId)) {
@@ -22,8 +27,15 @@ export class TenantGuard implements CanActivate {
         assertTenantAccess(request.user.tenantId, tenantId);
       } catch (error) {
         if (error instanceof TenantMismatchError) {
+          this.logger.warn({
+            message: 'Tenant mismatch attempted',
+            userId: request.user.id,
+            userTenantId: request.user.tenantId,
+            requestedTenantId: tenantId,
+            correlationId,
+          });
           throw new UnauthorizedException(
-            'L’utilisateur n’appartient pas au tenant de la requête',
+            "L'utilisateur n'appartient pas au tenant de la requête",
           );
         }
         throw error;
