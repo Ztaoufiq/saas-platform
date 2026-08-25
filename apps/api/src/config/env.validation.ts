@@ -178,6 +178,14 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   LOG_FORMAT?: string;
+
+  @IsOptional()
+  @IsString()
+  PROMETHEUS_ENABLED?: string;
+
+  @IsOptional()
+  @IsString()
+  PROMETHEUS_PATH?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

@@ -1,10 +1,22 @@
 import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
+import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
 import type { DomainEvent } from '../../core/application/ports/domain-event-publisher';
 import { EventsProcessor } from './events.processor';
 
 describe('EventsProcessor', () => {
-  const processor = new EventsProcessor();
+  const metrics: MetricsCollector = {
+    recordJobProcessed: jest.fn(),
+    recordJobFailed: jest.fn(),
+    updateQueueDepth: jest.fn(),
+    updateBusinessMetrics: jest.fn(),
+    recordEmailSent: jest.fn(),
+    recordEmailFailed: jest.fn(),
+    categorizeError: jest.fn().mockReturnValue('unknown'),
+    getMetricsText: jest.fn(),
+  };
+
+  const processor = new EventsProcessor(metrics);
 
   const event: DomainEvent = {
     type: 'user.registered',
@@ -34,6 +46,7 @@ describe('EventsProcessor', () => {
         jobId: 'job-1',
       }),
     );
+    expect(metrics.recordJobProcessed).toHaveBeenCalledWith('events', 'completed');
     loggerSpy.mockRestore();
   });
 
@@ -56,5 +69,13 @@ describe('EventsProcessor', () => {
     expect(loggedStr).not.toContain('passwordHash');
     expect(loggedStr).not.toContain('secret-hash');
     loggerSpy.mockRestore();
+  });
+
+  it('increments failure metrics on error', async () => {
+    const failingProcessor = new EventsProcessor(metrics);
+    const badJob = { data: undefined, id: 'bad' } as unknown as Job<DomainEvent>;
+
+    await expect(failingProcessor.process(badJob)).rejects.toThrow();
+    expect(metrics.recordJobFailed).toHaveBeenCalled();
   });
 });

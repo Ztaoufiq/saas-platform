@@ -58,6 +58,11 @@ export const emailConfig = registerAs('email', () => ({
   },
 }));
 
+export const monitoringConfig = registerAs('monitoring', () => ({
+  enabled: (process.env.PROMETHEUS_ENABLED ?? 'true') !== 'false',
+  path: process.env.PROMETHEUS_PATH ?? '/metrics',
+}));
+
 export const logConfig = registerAs('log', () => ({
   level: process.env.LOG_LEVEL ?? 'info',
   format:

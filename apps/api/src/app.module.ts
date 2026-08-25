@@ -16,6 +16,7 @@ import {
   emailConfig,
   jwtConfig,
   logConfig,
+  monitoringConfig,
   oauthConfig,
   redisConfig,
   throttleConfig,
@@ -24,6 +25,7 @@ import { validateConfig } from './config/env.validation';
 import { RedisCacheModule } from './infra/cache/redis-cache.module';
 import { PersistenceModule } from './infra/persistence/persistence.module';
 import { QueueModule } from './infra/queue/queue.module';
+import { MetricsModule } from './modules/monitoring/metrics.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -63,6 +65,7 @@ import { UsersModule } from './modules/users/users.module';
         throttleConfig,
         emailConfig,
         logConfig,
+        monitoringConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({
@@ -74,6 +77,7 @@ import { UsersModule } from './modules/users/users.module';
     RedisCacheModule,
     AuthModule,
     HealthModule,
+    MetricsModule,
     TenantsModule,
     UsersModule,
     ProjectsModule,

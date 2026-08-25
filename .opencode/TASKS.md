@@ -26,6 +26,7 @@
 - [x] **Infrastructure** : Terraform (VPC, EKS, RDS, DocumentDB, ElastiCache, ECR, S3) + Helm charts
 - [x] **Swagger** : Documentation API sur /api/docs
 - [x] **Rate Limiting** : Garde global @nestjs/throttler (tracking IP v1, kill-switch `THROTTLE_ENABLED`, `TRUST_PROXY` validé, quotas stricts sur les routes auth publiques) — session du 2026-08-23
+- [x] **Monitoring** : Prometheus metrics (prom-client, collectDefaultMetrics) + Grafana dashboards (12 panels : HTTP, BullMQ, business, health). Port `MetricsCollector` dans core/, adaptateur `PromClientMetricsCollector` dans infra/. Error labels bornés via `categorizeError()` (5 catégories max). Docker Compose : Prometheus + Grafana avec provisioning automatique. Health check Redis injecté via `REDIS_CLIENT` provider. Reviewer 1 refus → corrections → APPROUVÉ. Tests : 33 suites / 135 tests — session du 2026-08-25
 
 ---
 
@@ -51,7 +52,7 @@
 
 ### Priorité Basse
 - [ ] **README.md** : Documentation complète du projet (setup, architecture, contribution)
-- [ ] **Monitoring** *(prérequis Phase 1)* : Prometheus metrics + Grafana dashboards
+- [x] **Monitoring** *(prérequis Phase 1)* : Prometheus metrics + Grafana dashboards — session du 2026-08-25
 - [x] **Migration scripts** *(prérequis Phase 1)* : TypeORM migrations versionnées — session du 2026-08-25
 - [ ] **Performance** : Query optimization, pagination curseur, index review
 
@@ -115,7 +116,8 @@
 | 2026-08-25 | Frontend Tests : Vitest + jsdom installés, 64 tests dans 10 fichiers (lib api/auth/members/projects + BFF route handlers exchange/refresh/members/projects). Reviewer APPROUVÉ, Tester VERT (64 frontend + 108 API). Sprint 1 : 3/3 terminé ✅. |
 | 2026-08-25 | Logging structuré : Pino (nestjs-pino) + correlation IDs (x-correlation-id middleware), RequestLoggingInterceptor (method/url/statusCode/duration/correlationId/tenantId/userId), security logging dans TenantGuard (mismatch attempts), PII masking (maskEmail utilitaire partagé), LOG_LEVEL/LOG_FORMAT env vars. 4 fichiers créés (middleware, interceptor, utils, tests), 11 fichiers modifiés. Reviewer : 1 refus (DRY maskEmail) → corrections → APPROUVÉ. Tests : 31 suites / 120 tests API. |
 | 2026-08-25 | Migration scripts TypeORM : `data-source.ts` (DataSource CLI autonome), `tsconfig.cli.json`, migration initiale `InitialSchema1700000000000` (3 tables, 1 enum, 5 index uniques), `scripts/migrate.js` (wrapper programmatique contournant les bugs CLI du monorepo), `synchronize: false`. Revue APPROUVÉE, 120 tests VERTS. Prérequis Phase 1 validé ✅. |
+| 2026-08-25 | Monitoring Prometheus + Grafana : port `MetricsCollector` (core/), adaptateur `PromClientMetricsCollector` (infra/) avec `categorizeError()` bornant la cardinalité des labels (5 catégories), 12 métriques custom (BullMQ, business, email, health). Docker Compose : Prometheus + Grafana avec provisioning automatique, dashboard 12 panels. Health check Redis injecté via provider `REDIS_CLIENT` (plus de `new Redis()` par appel). Reviewer 1 refus (datasource UID + cardinalité erreurs) → corrections → APPROUVÉ. 33 suites / 135 tests VERTS. Prérequis Phase 1 validé ✅. |
 
 ---
 
-*Mis à jour : 2026-08-25 — Sprint 3 en cours (Migration scripts ✅)*
+*Mis à jour : 2026-08-25 — Monitoring terminé (Sprint 4)*

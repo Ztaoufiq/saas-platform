@@ -2,6 +2,10 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { QUEUES } from '@saas/shared';
+import {
+  METRICS_COLLECTOR,
+  type MetricsCollector,
+} from '../../core/application/ports/metrics-collector.port';
 import type { EmailMessage } from '../../core/application/ports/email-queue';
 import {
   EMAIL_SENDER,
@@ -16,17 +20,28 @@ export class EmailProcessor extends WorkerHost {
   constructor(
     @Inject(EMAIL_SENDER)
     private readonly emailSender: EmailSender,
+    @Inject(METRICS_COLLECTOR)
+    private readonly metrics: MetricsCollector,
   ) {
     super();
   }
 
   async process(job: Job<EmailMessage>): Promise<void> {
-    await this.emailSender.send(job.data);
-    this.logger.log({
-      message: 'Email sent',
-      jobId: job.id,
-      to: maskEmail(job.data.to),
-      subject: job.data.subject,
-    });
+    try {
+      await this.emailSender.send(job.data);
+      this.logger.log({
+        message: 'Email sent',
+        jobId: job.id,
+        to: maskEmail(job.data.to),
+        subject: job.data.subject,
+      });
+      this.metrics.recordJobProcessed(QUEUES.EMAIL, 'completed');
+      this.metrics.recordEmailSent();
+    } catch (error) {
+      const category = this.metrics.categorizeError(error);
+      this.metrics.recordJobFailed(QUEUES.EMAIL, category);
+      this.metrics.recordEmailFailed(category);
+      throw error;
+    }
   }
 }
