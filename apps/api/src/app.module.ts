@@ -19,6 +19,7 @@ import {
   monitoringConfig,
   oauthConfig,
   redisConfig,
+  stripeConfig,
   throttleConfig,
 } from './config/configuration';
 import { validateConfig } from './config/env.validation';
@@ -27,6 +28,7 @@ import { PersistenceModule } from './infra/persistence/persistence.module';
 import { QueueModule } from './infra/queue/queue.module';
 import { MetricsModule } from './modules/monitoring/metrics.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BillingModule } from './modules/billing/billing.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
@@ -66,6 +68,7 @@ import { UsersModule } from './modules/users/users.module';
         emailConfig,
         logConfig,
         monitoringConfig,
+        stripeConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({
@@ -81,6 +84,7 @@ import { UsersModule } from './modules/users/users.module';
     TenantsModule,
     UsersModule,
     ProjectsModule,
+    BillingModule,
   ],
   providers: [
     {

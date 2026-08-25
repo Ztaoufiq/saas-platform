@@ -186,6 +186,15 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   PROMETHEUS_PATH?: string;
+
+  // Stripe (payment gateway) — optional; if not configured, mock adapter is used
+  @IsOptional()
+  @IsString()
+  STRIPE_SECRET_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  STRIPE_WEBHOOK_SECRET?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

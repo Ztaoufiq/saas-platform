@@ -3,13 +3,19 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AUDIT_LOG_REPOSITORY } from '../../core/application/ports/audit-log.repository';
+import { INVOICE_REPOSITORY } from '../../core/application/ports/invoice.repository';
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
+import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
 import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
+import { InvoiceEntity } from './typeorm/invoice.entity';
+import { TypeOrmInvoiceRepository } from './typeorm/invoice.repository';
 import { ProjectEntity } from './typeorm/project.entity';
 import { TypeOrmProjectRepository } from './typeorm/project.repository';
+import { SubscriptionEntity } from './typeorm/subscription.entity';
+import { TypeOrmSubscriptionRepository } from './typeorm/subscription.repository';
 import { TenantEntity } from './typeorm/tenant.entity';
 import { TypeOrmTenantRepository } from './typeorm/tenant.repository';
 import { UserEntity } from './typeorm/user.entity';
@@ -28,7 +34,13 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
         username: config.get<string>('database.postgres.username'),
         password: config.get<string>('database.postgres.password'),
         database: config.get<string>('database.postgres.database'),
-        entities: [TenantEntity, UserEntity, ProjectEntity],
+        entities: [
+          TenantEntity,
+          UserEntity,
+          ProjectEntity,
+          InvoiceEntity,
+          SubscriptionEntity,
+        ],
         autoLoadEntities: true,
         // Schema is managed exclusively by TypeORM migrations (run via
         // `npm run migration:run`). Auto-sync is always disabled to avoid
@@ -36,7 +48,13 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
         synchronize: false,
       }),
     }),
-    TypeOrmModule.forFeature([TenantEntity, UserEntity, ProjectEntity]),
+    TypeOrmModule.forFeature([
+      TenantEntity,
+      UserEntity,
+      ProjectEntity,
+      InvoiceEntity,
+      SubscriptionEntity,
+    ]),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -52,12 +70,19 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
     { provide: TENANT_REPOSITORY, useClass: TypeOrmTenantRepository },
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
     { provide: PROJECT_REPOSITORY, useClass: TypeOrmProjectRepository },
+    { provide: INVOICE_REPOSITORY, useClass: TypeOrmInvoiceRepository },
+    {
+      provide: SUBSCRIPTION_REPOSITORY,
+      useClass: TypeOrmSubscriptionRepository,
+    },
     { provide: AUDIT_LOG_REPOSITORY, useClass: AuditLogRepository },
   ],
   exports: [
     TENANT_REPOSITORY,
     USER_REPOSITORY,
     PROJECT_REPOSITORY,
+    INVOICE_REPOSITORY,
+    SUBSCRIPTION_REPOSITORY,
     AUDIT_LOG_REPOSITORY,
   ],
 })

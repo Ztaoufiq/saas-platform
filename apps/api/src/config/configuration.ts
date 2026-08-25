@@ -70,6 +70,11 @@ export const logConfig = registerAs('log', () => ({
     (process.env.NODE_ENV === 'production' ? 'json' : 'pretty'),
 }));
 
+export const stripeConfig = registerAs('stripe', () => ({
+  secretKey: process.env.STRIPE_SECRET_KEY ?? '',
+  webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
+}));
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(

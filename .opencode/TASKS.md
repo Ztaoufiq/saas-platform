@@ -44,7 +44,7 @@
 - [x] **Refresh Token** : Rotation one-time des refresh tokens (opaque, SHA-256 hash, claims frais, BFF cookie rotation) — session du 2026-08-25
 
 ### Priorité Moyenne
-- [ ] **Module Facturation** : Entités Invoice/Subscription, use cases, CRUD, webhook Stripe
+- [x] **Module Facturation** : Entités Invoice/Subscription, use cases CRUD, webhook Stripe, StripeWebhookGuard (HMAC), rawBody config — session du 2026-08-25
 - [ ] **Module Analytics** : Tableaux de bord, métriques par tenant
 - [x] **Rate Limiting** : Protection API contre les abus (ThrottlerModule NestJS)
 - [x] **Logging structuré** : Pino (nestjs-pino) + correlation IDs (x-correlation-id), request logging interceptor, security logging (TenantGuard), PII masking (maskEmail), LOG_LEVEL/LOG_FORMAT env vars — session du 2026-08-25
@@ -117,6 +117,7 @@
 | 2026-08-25 | Logging structuré : Pino (nestjs-pino) + correlation IDs (x-correlation-id middleware), RequestLoggingInterceptor (method/url/statusCode/duration/correlationId/tenantId/userId), security logging dans TenantGuard (mismatch attempts), PII masking (maskEmail utilitaire partagé), LOG_LEVEL/LOG_FORMAT env vars. 4 fichiers créés (middleware, interceptor, utils, tests), 11 fichiers modifiés. Reviewer : 1 refus (DRY maskEmail) → corrections → APPROUVÉ. Tests : 31 suites / 120 tests API. |
 | 2026-08-25 | Migration scripts TypeORM : `data-source.ts` (DataSource CLI autonome), `tsconfig.cli.json`, migration initiale `InitialSchema1700000000000` (3 tables, 1 enum, 5 index uniques), `scripts/migrate.js` (wrapper programmatique contournant les bugs CLI du monorepo), `synchronize: false`. Revue APPROUVÉE, 120 tests VERTS. Prérequis Phase 1 validé ✅. |
 | 2026-08-25 | Monitoring Prometheus + Grafana : port `MetricsCollector` (core/), adaptateur `PromClientMetricsCollector` (infra/) avec `categorizeError()` bornant la cardinalité des labels (5 catégories), 12 métriques custom (BullMQ, business, email, health). Docker Compose : Prometheus + Grafana avec provisioning automatique, dashboard 12 panels. Health check Redis injecté via provider `REDIS_CLIENT` (plus de `new Redis()` par appel). Reviewer 1 refus (datasource UID + cardinalité erreurs) → corrections → APPROUVÉ. 33 suites / 135 tests VERTS. Prérequis Phase 1 validé ✅. |
+| 2026-08-25 | Module Facturation : entités `Invoice` + `Subscription` (core/domain), ports repository + `PaymentGateway`, 4 use cases (create/list/get invoice, handle Stripe webhook), adaptateur Stripe (`infra/payment/`), `StripeWebhookGuard` (HMAC signature), rawBody config dans `main.ts`, migration TypeORM (`AddBillingTables`). 2 erreurs domaine (`InvoiceNotFoundError`, `PaymentFailedError`), 3 events (invoice.created, invoice.paid, subscription.created). Reviewer 2 refus → 3 itérations corrections → APPROUVÉ. 37 suites / 146 tests VERTS. |
 
 ---
 

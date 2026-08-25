@@ -2,6 +2,8 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { json } from 'express';
+import type { IncomingMessage } from 'http';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -38,6 +40,19 @@ async function bootstrap(): Promise<void> {
       message: 'Rate limiting disabled (THROTTLE_ENABLED=false) in production: increased exposure to abuse',
     });
   }
+
+  // Stripe webhooks require the raw body for HMAC signature verification.
+  // We capture rawBody on requests to /webhooks/stripe before JSON parsing.
+  app.use(
+    json({
+      verify: (req: IncomingMessage, _res, buf: Buffer) => {
+        const url = (req as unknown as Record<string, unknown>).url;
+        if (typeof url === 'string' && url.includes('/webhooks/stripe')) {
+          (req as unknown as Record<string, unknown>).rawBody = buf;
+        }
+      },
+    }),
+  );
 
   app.setGlobalPrefix(`${prefix}/${version}`);
 
