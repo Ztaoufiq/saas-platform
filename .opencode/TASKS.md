@@ -39,7 +39,7 @@
 
 ### Priorité Haute
 - [x] **Email réel** : SmtpEmailSender (nodemailer) avec fallback LoggerEmailSender, config SMTP optionnelle, factory binding — session du 2026-08-25
-- [ ] **Frontend Tests** : Ajouter des tests pour apps/web (Jest + React Testing Library ou Playwright e2e)
+- [x] **Frontend Tests** : Vitest + jsdom, 64 tests (lib api/members/projects + BFF route handlers exchange/refresh/members/projects) — session du 2026-08-25
 - [x] **Refresh Token** : Rotation one-time des refresh tokens (opaque, SHA-256 hash, claims frais, BFF cookie rotation) — session du 2026-08-25
 
 ### Priorité Moyenne
@@ -112,6 +112,7 @@
 | 2026-08-24 | Analyse TASKS.md + housekeeping : « Rate Limiting » déplacé vers Terminé (complétion confirmée par la session du 08-23), annotations « prérequis Phase 1 » ajoutées sur logging structuré, migrations et monitoring |
 | 2026-08-25 | Vérification Refresh Token : tâche déjà entièrement câblée (port, use case, store Redis hashé, controller, BFF cookies, e2e 328 lignes / 6 scénarios). Marquée [x] dans Priorité Haute. |
 | 2026-08-25 | Email réel : SmtpEmailSender (nodemailer) créé dans infra/email/, factory binding dans QueueModule (SMTP_HOST défini → SMTP, sinon fallback LoggerEmailSender), config SMTP optionnelle (6 vars), 3 tests unitaires. Reviewer APPROUVÉ, Tester VERT (108 tests, typecheck, lint, build). Sprint 1 : 2/3 terminé (Refresh Token ✅, Email réel ✅). |
+| 2026-08-25 | Frontend Tests : Vitest + jsdom installés, 64 tests dans 10 fichiers (lib api/auth/members/projects + BFF route handlers exchange/refresh/members/projects). Reviewer APPROUVÉ, Tester VERT (64 frontend + 108 API). Sprint 1 : 3/3 terminé ✅. |
 
 ---
 
