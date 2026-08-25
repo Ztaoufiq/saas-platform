@@ -14,6 +14,7 @@
 
 - **Next.js 15** (App Router), **React 19**, TypeScript strict.
 - Authentification : cookie `access_token` (httpOnly), redirection OAuth2.
+- Tests : **Vitest** + jsdom + @testing-library/react.
 - Build : `next build`.
 
 ## Backend — `apps/api`
@@ -27,6 +28,8 @@
   (BullMQ : `audit`, `email`, `events`).
 - **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`) ; logique de
   validation partagée dans `packages/shared-auth`.
+- **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
+  config SMTP optionnelle (`SMTP_HOST`).
 - **Événements domaine** : port `DomainEventPublisher` + file `events`
   (`user.registered`, `project.created`).
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
