@@ -11,7 +11,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
     "test:watch": "jest --watch",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "migration:generate": "tsc -p tsconfig.cli.json && npx typeorm migration:generate -d dist-migrations/data-source.js dist-migrations/src/migrations/",
+    "migration:run": "tsc -p tsconfig.cli.json && node scripts/migrate.js run",
+    "migration:revert": "tsc -p tsconfig.cli.json && node scripts/migrate.js revert",
+    "migration:show": "tsc -p tsconfig.cli.json && node scripts/migrate.js show"
   },
   "dependencies": {
     "@keyv/redis": "5.1.6",

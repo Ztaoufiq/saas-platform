@@ -52,7 +52,7 @@
 ### Priorité Basse
 - [ ] **README.md** : Documentation complète du projet (setup, architecture, contribution)
 - [ ] **Monitoring** *(prérequis Phase 1)* : Prometheus metrics + Grafana dashboards
-- [ ] **Migration scripts** *(prérequis Phase 1)* : TypeORM migrations versionnées
+- [x] **Migration scripts** *(prérequis Phase 1)* : TypeORM migrations versionnées — session du 2026-08-25
 - [ ] **Performance** : Query optimization, pagination curseur, index review
 
 ---
@@ -114,7 +114,8 @@
 | 2026-08-25 | Email réel : SmtpEmailSender (nodemailer) créé dans infra/email/, factory binding dans QueueModule (SMTP_HOST défini → SMTP, sinon fallback LoggerEmailSender), config SMTP optionnelle (6 vars), 3 tests unitaires. Reviewer APPROUVÉ, Tester VERT (108 tests, typecheck, lint, build). Sprint 1 : 2/3 terminé (Refresh Token ✅, Email réel ✅). |
 | 2026-08-25 | Frontend Tests : Vitest + jsdom installés, 64 tests dans 10 fichiers (lib api/auth/members/projects + BFF route handlers exchange/refresh/members/projects). Reviewer APPROUVÉ, Tester VERT (64 frontend + 108 API). Sprint 1 : 3/3 terminé ✅. |
 | 2026-08-25 | Logging structuré : Pino (nestjs-pino) + correlation IDs (x-correlation-id middleware), RequestLoggingInterceptor (method/url/statusCode/duration/correlationId/tenantId/userId), security logging dans TenantGuard (mismatch attempts), PII masking (maskEmail utilitaire partagé), LOG_LEVEL/LOG_FORMAT env vars. 4 fichiers créés (middleware, interceptor, utils, tests), 11 fichiers modifiés. Reviewer : 1 refus (DRY maskEmail) → corrections → APPROUVÉ. Tests : 31 suites / 120 tests API. |
+| 2026-08-25 | Migration scripts TypeORM : `data-source.ts` (DataSource CLI autonome), `tsconfig.cli.json`, migration initiale `InitialSchema1700000000000` (3 tables, 1 enum, 5 index uniques), `scripts/migrate.js` (wrapper programmatique contournant les bugs CLI du monorepo), `synchronize: false`. Revue APPROUVÉE, 120 tests VERTS. Prérequis Phase 1 validé ✅. |
 
 ---
 
-*Mis à jour : 2026-08-25 — Sprint 2 en cours (Logging structuré ✅)*
+*Mis à jour : 2026-08-25 — Sprint 3 en cours (Migration scripts ✅)*

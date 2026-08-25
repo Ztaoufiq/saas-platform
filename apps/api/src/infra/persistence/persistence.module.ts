@@ -30,7 +30,10 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
         database: config.get<string>('database.postgres.database'),
         entities: [TenantEntity, UserEntity, ProjectEntity],
         autoLoadEntities: true,
-        synchronize: config.get<string>('NODE_ENV') !== 'production',
+        // Schema is managed exclusively by TypeORM migrations (run via
+        // `npm run migration:run`). Auto-sync is always disabled to avoid
+        // implicit schema changes in any environment.
+        synchronize: false,
       }),
     }),
     TypeOrmModule.forFeature([TenantEntity, UserEntity, ProjectEntity]),
