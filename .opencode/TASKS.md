@@ -25,6 +25,7 @@
 - [x] **CI/CD** : GitLab CI (lint, test, build, docker push to ECR)
 - [x] **Infrastructure** : Terraform (VPC, EKS, RDS, DocumentDB, ElastiCache, ECR, S3) + Helm charts
 - [x] **Swagger** : Documentation API sur /api/docs
+- [x] **Rate Limiting** : Garde global @nestjs/throttler (tracking IP v1, kill-switch `THROTTLE_ENABLED`, `TRUST_PROXY` validé, quotas stricts sur les routes auth publiques) — session du 2026-08-23
 
 ---
 
@@ -39,7 +40,7 @@
 ### Priorité Haute
 - [ ] **Email réel** : Remplacer LoggerEmailSender par un vrai sender SMTP (ex: AWS SES, Resend, Nodemailer)
 - [ ] **Frontend Tests** : Ajouter des tests pour apps/web (Jest + React Testing Library ou Playwright e2e)
-- [ ] **Refresh Token** : Implémenter la rotation des refresh tokens (la config existe mais n'est pas câblée)
+- [x] **Refresh Token** : Rotation one-time des refresh tokens (opaque, SHA-256 hash, claims frais, BFF cookie rotation) — session du 2026-08-25
 
 ### Priorité Moyenne
 - [ ] **Module Facturation** : Entités Invoice/Subscription, use cases, CRUD, webhook Stripe
@@ -50,8 +51,8 @@
 
 ### Priorité Basse
 - [ ] **README.md** : Documentation complète du projet (setup, architecture, contribution)
-- [ ] **Monitoring** : Prometheus metrics + Grafana dashboards
-- [ ] **Migration scripts** : TypeORM migrations versionnées
+- [ ] **Monitoring** *(prérequis Phase 1)* : Prometheus metrics + Grafana dashboards
+- [ ] **Migration scripts** *(prérequis Phase 1)* : TypeORM migrations versionnées
 - [ ] **Performance** : Query optimization, pagination curseur, index review
 
 ---
@@ -108,6 +109,9 @@
 | 2026-08-23 | Mise à jour de la documentation après Phase 0 : README (package shared-auth, commandes), AGENTS.md (règle d'or n°7 frontières de modules), docs/rules/contexts architecture + événements domaine, statistiques à jour (9 ports, 24 suites / 82 tests) |
 | 2026-08-23 | Rate limiting : @nestjs/throttler v6.5.0 en garde globale APP_GUARD. Tracking IP-only v1 (clé user/tenant usurpable avant JWT guard — documenté). Kill-switch THROTTLE_ENABLED (e2e forcés off), THROTTLE_TTL_SECONDS/LIMIT env-driven, TRUST_PROXY validé et normalisé (crash 'true' corrigé en review), warning au boot si désactivé en prod. @SkipThrottle health, @Throttle strict sur routes auth publiques + Swagger 429. Test comportemental permanent (429 / SkipThrottle / kill-switch). Cycle review : 1 refus → corrections → APPROUVÉ. Tests API : 24 suites / 84. Suivi : storage Redis multi-réplicas, quotas tenant/user post-auth |
 
+| 2026-08-24 | Analyse TASKS.md + housekeeping : « Rate Limiting » déplacé vers Terminé (complétion confirmée par la session du 08-23), annotations « prérequis Phase 1 » ajoutées sur logging structuré, migrations et monitoring |
+| 2026-08-25 | Vérification Refresh Token : tâche déjà entièrement câblée (port, use case, store Redis hashé, controller, BFF cookies, e2e 328 lignes / 6 scénarios). Marquée [x] dans Priorité Haute. |
+
 ---
 
-*Mis à jour : 2026-08-23*
+*Mis à jour : 2026-08-25*
