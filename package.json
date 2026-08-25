@@ -8,6 +8,8 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "docker compose up -d --wait postgres mongo redis && npm run build -w @saas/shared && npm run build -w @saas/shared-auth && npm run dev",
+    "start:services": "docker compose up -d --wait postgres mongo redis",
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @saas/api\" \"npm run dev -w @saas/web\"",
     "build": "npm run build -w @saas/shared && npm run build -w @saas/shared-auth && npm run build -w @saas/api && npm run build -w @saas/web",
     "lint": "npm run lint -w @saas/shared-auth && npm run lint -w @saas/api && npm run lint -w @saas/web",
