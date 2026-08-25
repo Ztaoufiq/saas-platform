@@ -9,6 +9,7 @@ effective vit dans `/workspace/opencode.json`.
 - **Agent par défaut** : `orchestrator`.
 - **Instructions injectées** : `AGENTS.md`, `context.md`, `rules/*`, `contexts/*`.
 - **MCP** : serveur GitHub distant (voir `mcp/github.md`).
+- **Plugins** : `start-dev-servers.ts` (démarre API + Web au lancement).
 - **Permissions** : `edit` et `bash` en mode `ask`.
 
 ## Arborescence
@@ -20,6 +21,7 @@ effective vit dans `/workspace/opencode.json`.
 ├── harness.md       # configuration de test / validation
 ├── agents/          # agents opencode (orchestrator, codegen, reviewer, tester)
 ├── skills/          # skills (un dossier par skill, SKILL.md obligatoire)
+├── plugins/         # plugins (start-dev-servers.ts)
 ├── rules/           # règles injectées (architecture, standards, sécurité)
 ├── contexts/        # contextes projet et stack
 ├── mcp/             # documentation des serveurs MCP
