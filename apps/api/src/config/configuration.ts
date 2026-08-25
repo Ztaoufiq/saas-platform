@@ -47,6 +47,17 @@ export const throttleConfig = registerAs('throttle', () => ({
   limit: Number(process.env.THROTTLE_LIMIT ?? 100),
 }));
 
+export const emailConfig = registerAs('email', () => ({
+  from: process.env.SMTP_FROM ?? 'noreply@saas.local',
+  smtp: {
+    host: process.env.SMTP_HOST ?? '',
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: (process.env.SMTP_SECURE ?? 'false') === 'true',
+    user: process.env.SMTP_USER ?? '',
+    pass: process.env.SMTP_PASS ?? '',
+  },
+}));
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(

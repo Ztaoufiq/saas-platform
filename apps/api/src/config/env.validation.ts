@@ -135,6 +135,41 @@ export class EnvironmentVariables {
   @Min(1)
   @Transform(({ value }) => Number(value))
   THROTTLE_LIMIT: number = 100;
+
+  // Email (SMTP) — optional; if SMTP_HOST is empty the stub sender (logger) is used
+  @IsOptional()
+  @IsString()
+  SMTP_HOST?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Transform(({ value }) => Number(value))
+  SMTP_PORT?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  SMTP_SECURE?: boolean;
+
+  @IsOptional()
+  @IsString()
+  SMTP_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_PASS?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_FROM?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

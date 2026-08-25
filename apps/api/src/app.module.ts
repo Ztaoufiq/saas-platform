@@ -10,6 +10,7 @@ import {
   buildThrottlerOptions,
   corsConfig,
   databaseConfig,
+  emailConfig,
   jwtConfig,
   oauthConfig,
   redisConfig,
@@ -38,6 +39,7 @@ import { UsersModule } from './modules/users/users.module';
         oauthConfig,
         corsConfig,
         throttleConfig,
+        emailConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({
