@@ -2,7 +2,9 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   HttpStatus,
+  Inject,
   Post,
   Query,
   Res,
@@ -20,9 +22,14 @@ import { Throttle } from '@nestjs/throttler';
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
 import { OAuthExchangeService } from '../../infra/cache/oauth-exchange.service';
+import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
+import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
 import type { AuthResult } from '../../core/application/ports/auth-result';
+import { RotateRefreshTokenUseCase } from '../../core/application/use-cases/rotate-refresh-token.use-case';
 import { AuthService } from './auth.service';
 import { ExchangeTokenDto } from './dto/exchange-token.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { RevokeTokenDto } from './dto/revoke-token.dto';
 
 // Stricter per-route limits on public auth endpoints (brute-force
 // mitigation). ttl is in milliseconds (@nestjs/throttler v6). These overrides
@@ -45,6 +52,9 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly config: ConfigService,
     private readonly oauthExchange: OAuthExchangeService,
+    private readonly rotateRefreshToken: RotateRefreshTokenUseCase,
+    @Inject(REFRESH_TOKEN_STORE)
+    private readonly refreshTokenStore: RefreshTokenStore,
   ) {}
 
   @Get('login')
@@ -88,5 +98,44 @@ export class AuthController {
       throw new UnauthorizedException("Code d'échange invalide ou expiré");
     }
     return result;
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AUTH_PUBLIC_THROTTLE)
+  @ApiResponse(TOO_MANY_REQUESTS)
+  @ApiOperation({
+    summary:
+      "Renouvelle la paire access+refresh token à partir d'un refresh token (rotation one-time)",
+  })
+  @ApiBody({ type: RefreshTokenDto })
+  @ApiResponse({
+    status: HttpStatus.OK,
+    description: 'Nouvelle paire de tokens émise',
+  })
+  @ApiResponse({
+    status: HttpStatus.UNAUTHORIZED,
+    description: 'Refresh token invalide, déjà consommé, révoqué ou expiré',
+  })
+  async refresh(@Body() dto: RefreshTokenDto): Promise<AuthResult> {
+    const rotated = await this.rotateRefreshToken.execute({
+      refreshToken: dto.refreshToken,
+    });
+    return this.authService.issueTokensFor(rotated.user);
+  }
+
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle(AUTH_PUBLIC_THROTTLE)
+  @ApiResponse(TOO_MANY_REQUESTS)
+  @ApiOperation({ summary: 'Révoque un refresh token (logout)' })
+  @ApiBody({ type: RevokeTokenDto })
+  @ApiResponse({
+    status: HttpStatus.NO_CONTENT,
+    description:
+      'Refresh token révoqué ; réponse identique que le token existe ou non (pas d’oracle d’existence)',
+  })
+  async logout(@Body() dto: RevokeTokenDto): Promise<void> {
+    await this.refreshTokenStore.revoke(dto.refreshToken);
   }
 }

@@ -1,14 +1,25 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { ConflictError } from '../../core/errors/domain-error';
 import { CreateTenantUseCase } from '../../core/application/use-cases/create-tenant.use-case';
 import { GetTenantBySlugUseCase } from '../../core/application/use-cases/get-tenant-by-slug.use-case';
 import { RegisterUserUseCase } from '../../core/application/use-cases/register-user.use-case';
-import { OAuth2Client } from '../../infra/auth/oauth2.client';
+import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
+import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
 import type { AuthResult } from '../../core/application/ports/auth-result';
+import { generateRefreshToken } from '../../infra/cache/redis-refresh-token-store.service';
+import { OAuth2Client } from '../../infra/auth/oauth2.client';
+import { parseDurationToMs } from '../../common/utils/duration';
 
 export type { AuthResult };
+
+interface TokenSubject {
+  id: string;
+  tenantId: string;
+  email: string;
+  role: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -19,6 +30,8 @@ export class AuthService {
     private readonly getTenantBySlug: GetTenantBySlugUseCase,
     private readonly registerUser: RegisterUserUseCase,
     private readonly config: ConfigService,
+    @Inject(REFRESH_TOKEN_STORE)
+    private readonly refreshTokenStore: RefreshTokenStore,
   ) {}
 
   getOAuthAuthorizationUrl(state: string): string {
@@ -40,7 +53,48 @@ export class AuthService {
       displayName: profile.displayName,
     });
 
-    return this.issueTokens(user.id, user.tenantId, user.email, user.role);
+    return this.issueTokensFor(user);
+  }
+
+  /**
+   * Issues a fresh access + refresh token pair. The refresh token is opaque
+   * and stored hashed (TTL from jwt.refreshExpiresIn) by the refresh token
+   * store; rotation happens through RotateRefreshTokenUseCase.
+   */
+  async issueTokensFor(user: TokenSubject): Promise<AuthResult> {
+    const accessToken = this.jwtService.sign({
+      sub: user.id,
+      tenantId: user.tenantId,
+      email: user.email,
+      role: user.role,
+    });
+
+    const expiresIn = this.config.get<string>('jwt.expiresIn', '15m');
+    const refreshExpiresIn = this.config.get<string>(
+      'jwt.refreshExpiresIn',
+      '7d',
+    );
+    const refreshTtlMs = parseDurationToMs(refreshExpiresIn);
+
+    const refreshToken = generateRefreshToken();
+    await this.refreshTokenStore.save(
+      refreshToken,
+      { userId: user.id, tenantId: user.tenantId },
+      refreshTtlMs,
+    );
+
+    return {
+      accessToken,
+      expiresIn: Math.floor(parseDurationToMs(expiresIn) / 1000),
+      refreshToken,
+      refreshExpiresIn: Math.floor(refreshTtlMs / 1000),
+      user: {
+        id: user.id,
+        tenantId: user.tenantId,
+        email: user.email,
+        role: user.role,
+      },
+    };
   }
 
   private async resolveTenant(name: string, slug: string): Promise<string> {
@@ -54,36 +108,5 @@ export class AuthService {
       }
       throw error;
     }
-  }
-
-  private issueTokens(
-    userId: string,
-    tenantId: string,
-    email: string,
-    role: string,
-  ): AuthResult {
-    const payload = { sub: userId, tenantId, email, role };
-    const accessToken = this.jwtService.sign(payload);
-    const expiresIn = this.config.get<string>('jwt.expiresIn', '15m');
-
-    return {
-      accessToken,
-      expiresIn: this.parseExpiry(expiresIn),
-      user: { id: userId, tenantId, email, role },
-    };
-  }
-
-  private parseExpiry(value: string): number {
-    const match = /^(\d+)([smhd])$/.exec(value);
-    if (!match) return 900;
-    const amount = Number(match[1]);
-    const unit = match[2] as string;
-    const secondsPerUnit: Record<string, number> = {
-      s: 1,
-      m: 60,
-      h: 3600,
-      d: 86400,
-    };
-    return amount * secondsPerUnit[unit]!;
   }
 }

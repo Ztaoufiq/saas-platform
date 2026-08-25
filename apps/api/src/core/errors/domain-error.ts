@@ -28,3 +28,12 @@ export class ForbiddenError extends DomainError {
     this.name = 'ForbiddenError';
   }
 }
+
+export class InvalidRefreshTokenError extends DomainError {
+  constructor() {
+    // Deliberately vague message: never reveal why the token was rejected
+    // (unknown, consumed, revoked, tenant mismatch or deleted user).
+    super('Refresh token invalide ou expiré', 'REFRESH_TOKEN.INVALID');
+    this.name = 'InvalidRefreshTokenError';
+  }
+}

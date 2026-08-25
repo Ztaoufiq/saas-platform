@@ -10,6 +10,8 @@ describe('OAuthExchangeService', () => {
   const authResult: AuthResult = {
     accessToken: 'jwt-token',
     expiresIn: 900,
+    refreshToken: 'opaque-refresh-token',
+    refreshExpiresIn: 604_800,
     user: {
       id: 'user-1',
       tenantId: 'tenant-1',

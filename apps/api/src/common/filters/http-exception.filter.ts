@@ -10,6 +10,7 @@ import { Response } from 'express';
 import {
   DomainError,
   ForbiddenError,
+  InvalidRefreshTokenError,
   NotFoundError,
 } from '../../core/errors/domain-error';
 
@@ -27,7 +28,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
           ? HttpStatus.NOT_FOUND
           : exception instanceof ForbiddenError
             ? HttpStatus.FORBIDDEN
-            : HttpStatus.CONFLICT;
+            : exception instanceof InvalidRefreshTokenError
+              ? HttpStatus.UNAUTHORIZED
+              : HttpStatus.CONFLICT;
       response.status(status).json({
         error: exception.code,
         message: exception.message,
