@@ -28,6 +28,7 @@ import { PersistenceModule } from './infra/persistence/persistence.module';
 import { QueueModule } from './infra/queue/queue.module';
 import { MetricsModule } from './modules/monitoring/metrics.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { HealthModule } from './modules/health/health.module';
 import { ProjectsModule } from './modules/projects/projects.module';
@@ -85,6 +86,7 @@ import { UsersModule } from './modules/users/users.module';
     UsersModule,
     ProjectsModule,
     BillingModule,
+    AnalyticsModule,
   ],
   providers: [
     {

@@ -27,6 +27,7 @@
 - [x] **Swagger** : Documentation API sur /api/docs
 - [x] **Rate Limiting** : Garde global @nestjs/throttler (tracking IP v1, kill-switch `THROTTLE_ENABLED`, `TRUST_PROXY` validé, quotas stricts sur les routes auth publiques) — session du 2026-08-23
 - [x] **Monitoring** : Prometheus metrics (prom-client, collectDefaultMetrics) + Grafana dashboards (12 panels : HTTP, BullMQ, business, health). Port `MetricsCollector` dans core/, adaptateur `PromClientMetricsCollector` dans infra/. Error labels bornés via `categorizeError()` (5 catégories max). Docker Compose : Prometheus + Grafana avec provisioning automatique. Health check Redis injecté via `REDIS_CLIENT` provider. Reviewer 1 refus → corrections → APPROUVÉ. Tests : 33 suites / 135 tests — session du 2026-08-25
+- [x] **Module Analytics** : Port `AnalyticsService` (core/), 4 use cases (getTenantMetrics, getPlatformOverview, getTenantActivity, getTenantTrends), adapter `TypeOrmAnalyticsService` (queries SQL + aggregation MongoDB audit logs), controller 4 endpoints (`/tenant`, `/overview`, `/activity`, `/trends`), DTOs class-validator bornés (`limit` 1-100, `days` 1-365), whitelist tables SQL, gap-filling tendances temporelles. Reviewer APPROUVÉ (2 corrections : bornes query params + whitelist). 40 suites / 162 tests VERTS — session du 2026-08-26
 
 ---
 
@@ -45,7 +46,6 @@
 
 ### Priorité Moyenne
 - [x] **Module Facturation** : Entités Invoice/Subscription, use cases CRUD, webhook Stripe, StripeWebhookGuard (HMAC), rawBody config — session du 2026-08-25
-- [ ] **Module Analytics** : Tableaux de bord, métriques par tenant
 - [x] **Rate Limiting** : Protection API contre les abus (ThrottlerModule NestJS)
 - [x] **Logging structuré** : Pino (nestjs-pino) + correlation IDs (x-correlation-id), request logging interceptor, security logging (TenantGuard), PII masking (maskEmail), LOG_LEVEL/LOG_FORMAT env vars — session du 2026-08-25
 - [ ] **Intégration n8n** : Workflow automation self-hosté sur EKS. Ports & adapter dans core/infra, webhook REST endpoint pour déclencher les workflows, isolation multi-tenant (tenantId dans chaque workflow). Cas d'usage : audit notifications, onboarding automatique, alertes error rate, data export. Déploiement Terraform + Helm.
@@ -85,12 +85,12 @@
 
 | Composant | Nombre |
 |-----------|--------|
-| Use Cases | 13 |
-| Ports (interfaces) | 9 (dont `DOMAIN_EVENT_PUBLISHER`) |
-| Controllers | 5 (auth, tenants, users, projects, health) |
-| Domain Entities | 3 (Tenant, User, Project) |
+| Use Cases | 17 |
+| Ports (interfaces) | 10 (dont `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`) |
+| Controllers | 6 (auth, tenants, users, projects, health, analytics) |
+| Domain Entities | 5 (Tenant, User, Project, Invoice, Subscription) |
 | Files BullMQ | 3 (audit, email, events) |
-| Tests unitaires | 31 suites / 120 tests (API) + 10 suites / 64 tests (web) |
+| Tests unitaires | 40 suites / 162 tests (API) + 10 suites / 64 tests (web) |
 | Tests e2e | 6 suites |
 | Frontend Pages | 7 (/, /login, /callback, /dashboard, /members, /projects, /layout) |
 | API Route Handlers (BFF) | 5 |
@@ -118,7 +118,8 @@
 | 2026-08-25 | Migration scripts TypeORM : `data-source.ts` (DataSource CLI autonome), `tsconfig.cli.json`, migration initiale `InitialSchema1700000000000` (3 tables, 1 enum, 5 index uniques), `scripts/migrate.js` (wrapper programmatique contournant les bugs CLI du monorepo), `synchronize: false`. Revue APPROUVÉE, 120 tests VERTS. Prérequis Phase 1 validé ✅. |
 | 2026-08-25 | Monitoring Prometheus + Grafana : port `MetricsCollector` (core/), adaptateur `PromClientMetricsCollector` (infra/) avec `categorizeError()` bornant la cardinalité des labels (5 catégories), 12 métriques custom (BullMQ, business, email, health). Docker Compose : Prometheus + Grafana avec provisioning automatique, dashboard 12 panels. Health check Redis injecté via provider `REDIS_CLIENT` (plus de `new Redis()` par appel). Reviewer 1 refus (datasource UID + cardinalité erreurs) → corrections → APPROUVÉ. 33 suites / 135 tests VERTS. Prérequis Phase 1 validé ✅. |
 | 2026-08-25 | Module Facturation : entités `Invoice` + `Subscription` (core/domain), ports repository + `PaymentGateway`, 4 use cases (create/list/get invoice, handle Stripe webhook), adaptateur Stripe (`infra/payment/`), `StripeWebhookGuard` (HMAC signature), rawBody config dans `main.ts`, migration TypeORM (`AddBillingTables`). 2 erreurs domaine (`InvoiceNotFoundError`, `PaymentFailedError`), 3 events (invoice.created, invoice.paid, subscription.created). Reviewer 2 refus → 3 itérations corrections → APPROUVÉ. 37 suites / 146 tests VERTS. |
+| 2026-08-26 | Module Analytics : port `AnalyticsService` enrichi (4 méthodes : getTenantMetrics, getPlatformOverview, getTenantActivity, getTenantTrends), 4 use cases, adapter `TypeOrmAnalyticsService` (SQL + MongoDB aggregation audit logs), controller 4 endpoints (`/tenant`, `/overview`, `/activity`, `/trends`). DTOs class-validator bornés (`limit` 1-100, `days` 1-365), whitelist tables SQL, gap-filling tendances temporelles. Reviewer APPROUVÉ (2 corrections : bornes query params + whitelist tables). 40 suites / 162 tests VERTS. Suivi : restreindre `/overview` aux admin/owner (RolesGuard), ajouter DTOs réponse Swagger, tests e2e. |
 
 ---
 
-*Mis à jour : 2026-08-25 — Monitoring terminé (Sprint 4)*
+*Mis à jour : 2026-08-26 — Module Analytics terminé*
