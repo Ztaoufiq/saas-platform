@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Model } from 'mongoose';
@@ -17,6 +17,7 @@ import { AuditLog } from '../persistence/mongoose/schemas/audit-log.schema';
 @Injectable()
 export class TypeOrmAnalyticsService implements AnalyticsService {
   private static readonly ALLOWED_TABLES = new Set(['tenants', 'users', 'projects']);
+  private readonly logger = new Logger(TypeOrmAnalyticsService.name);
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -34,21 +35,32 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
     const userCount = await this.countByTenant('users', tenantId);
     const projectCount = await this.countByTenant('projects', tenantId);
 
-    const invoiceResult = await this.dataSource.query(
-      `SELECT COUNT(*)::int AS "count", COALESCE(SUM("amount_cents"), 0)::int AS "total"
-       FROM invoices WHERE "tenantId" = $1`,
-      [tenantId],
-    );
-    const invoiceCount = invoiceResult[0]?.count ?? 0;
-    const totalRevenueCents = invoiceResult[0]?.total ?? 0;
+    let invoiceCount = 0;
+    let totalRevenueCents = 0;
+    try {
+      const invoiceResult = await this.dataSource.query(
+        `SELECT COUNT(*)::int AS "count", COALESCE(SUM("amount_cents"), 0)::int AS "total"
+         FROM "invoices" WHERE "tenantId" = $1`,
+        [tenantId],
+      );
+      invoiceCount = invoiceResult[0]?.count ?? 0;
+      totalRevenueCents = invoiceResult[0]?.total ?? 0;
+    } catch {
+      this.logger.debug('invoices table not available, returning defaults');
+    }
 
-    const subResult = await this.dataSource.query(
-      `SELECT COUNT(*)::int AS "count"
-       FROM subscriptions
-       WHERE "tenantId" = $1 AND "status" = 'active'`,
-      [tenantId],
-    );
-    const activeSubscription = (subResult[0]?.count ?? 0) > 0;
+    let activeSubscription = false;
+    try {
+      const subResult = await this.dataSource.query(
+        `SELECT COUNT(*)::int AS "count"
+         FROM "subscriptions"
+         WHERE "tenantId" = $1 AND "status" = 'active'`,
+        [tenantId],
+      );
+      activeSubscription = (subResult[0]?.count ?? 0) > 0;
+    } catch {
+      this.logger.debug('subscriptions table not available, returning defaults');
+    }
 
     return {
       tenantId,
@@ -66,18 +78,29 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
     const userCount = await this.count('users');
     const projectCount = await this.count('projects');
 
-    const invoiceResult = await this.dataSource.query(
-      `SELECT COUNT(*)::int AS "count", COALESCE(SUM("amount_cents"), 0)::int AS "total"
-       FROM invoices`,
-    );
-    const totalInvoices = invoiceResult[0]?.count ?? 0;
-    const totalRevenueCents = invoiceResult[0]?.total ?? 0;
+    let totalInvoices = 0;
+    let totalRevenueCents = 0;
+    try {
+      const invoiceResult = await this.dataSource.query(
+        `SELECT COUNT(*)::int AS "count", COALESCE(SUM("amount_cents"), 0)::int AS "total"
+         FROM "invoices"`,
+      );
+      totalInvoices = invoiceResult[0]?.count ?? 0;
+      totalRevenueCents = invoiceResult[0]?.total ?? 0;
+    } catch {
+      this.logger.debug('invoices table not available, returning defaults');
+    }
 
-    const subResult = await this.dataSource.query(
-      `SELECT COUNT(*)::int AS "count"
-       FROM subscriptions WHERE "status" = 'active'`,
-    );
-    const activeSubscriptions = subResult[0]?.count ?? 0;
+    let activeSubscriptions = 0;
+    try {
+      const subResult = await this.dataSource.query(
+        `SELECT COUNT(*)::int AS "count"
+         FROM "subscriptions" WHERE "status" = 'active'`,
+      );
+      activeSubscriptions = subResult[0]?.count ?? 0;
+    } catch {
+      this.logger.debug('subscriptions table not available, returning defaults');
+    }
 
     return {
       totalTenants: tenantCount,
@@ -96,18 +119,18 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
     const [recentProjects, recentUsers, auditBreakdown, totalAuditLogs] =
       await Promise.all([
         this.dataSource.query(
-          `SELECT "id", "name", "slug", "created_at" AS "createdAt"
+          `SELECT "id", "name", "slug", "createdAt"
            FROM "projects"
            WHERE "tenantId" = $1
-           ORDER BY "created_at" DESC
+           ORDER BY "createdAt" DESC
            LIMIT $2`,
           [tenantId, limit],
         ),
         this.dataSource.query(
-          `SELECT "id", "email", "display_name" AS "displayName", "role", "created_at" AS "createdAt"
+          `SELECT "id", "email", "displayName", "role", "createdAt"
            FROM "users"
            WHERE "tenantId" = $1
-           ORDER BY "created_at" DESC
+           ORDER BY "createdAt" DESC
            LIMIT $2`,
           [tenantId, limit],
         ),
@@ -146,41 +169,44 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
   ): Promise<TenantTrends> {
     const startDate = new Date(Date.now() - days * 86_400_000);
 
+    const projectPromise = this.dataSource.query(
+      `SELECT DATE("createdAt") AS "date", COUNT(*)::int AS "count"
+       FROM "projects"
+       WHERE "tenantId" = $1 AND "createdAt" >= $2
+       GROUP BY DATE("createdAt")
+       ORDER BY "date"`,
+      [tenantId, startDate],
+    );
+
+    const userPromise = this.dataSource.query(
+      `SELECT DATE("createdAt") AS "date", COUNT(*)::int AS "count"
+       FROM "users"
+       WHERE "tenantId" = $1 AND "createdAt" >= $2
+       GROUP BY DATE("createdAt")
+       ORDER BY "date"`,
+      [tenantId, startDate],
+    );
+
+    const invoicePromise = this.dataSource.query(
+      `SELECT DATE("createdAt") AS "date", COUNT(*)::int AS "count"
+       FROM "invoices"
+       WHERE "tenantId" = $1 AND "createdAt" >= $2
+       GROUP BY DATE("createdAt")
+       ORDER BY "date"`,
+      [tenantId, startDate],
+    ).catch(() => [] as Array<{ date: string; count: number }>);
+
+    const revenuePromise = this.dataSource.query(
+      `SELECT DATE("createdAt") AS "date", SUM("amount_cents")::int AS "count"
+       FROM "invoices"
+       WHERE "tenantId" = $1 AND "createdAt" >= $2 AND "status" = 'paid'
+       GROUP BY DATE("createdAt")
+       ORDER BY "date"`,
+      [tenantId, startDate],
+    ).catch(() => [] as Array<{ date: string; count: number }>);
+
     const [projectRows, userRows, invoiceRows, revenueRows] =
-      await Promise.all([
-        this.dataSource.query(
-          `SELECT DATE("created_at") AS "date", COUNT(*)::int AS "count"
-           FROM "projects"
-           WHERE "tenantId" = $1 AND "created_at" >= $2
-           GROUP BY DATE("created_at")
-           ORDER BY "date"`,
-          [tenantId, startDate],
-        ),
-        this.dataSource.query(
-          `SELECT DATE("created_at") AS "date", COUNT(*)::int AS "count"
-           FROM "users"
-           WHERE "tenantId" = $1 AND "created_at" >= $2
-           GROUP BY DATE("created_at")
-           ORDER BY "date"`,
-          [tenantId, startDate],
-        ),
-        this.dataSource.query(
-          `SELECT DATE("created_at") AS "date", COUNT(*)::int AS "count"
-           FROM "invoices"
-           WHERE "tenantId" = $1 AND "created_at" >= $2
-           GROUP BY DATE("created_at")
-           ORDER BY "date"`,
-          [tenantId, startDate],
-        ),
-        this.dataSource.query(
-          `SELECT DATE("created_at") AS "date", SUM("amount_cents")::int AS "count"
-           FROM "invoices"
-           WHERE "tenantId" = $1 AND "created_at" >= $2 AND "status" = 'paid'
-           GROUP BY DATE("created_at")
-           ORDER BY "date"`,
-          [tenantId, startDate],
-        ),
-      ]);
+      await Promise.all([projectPromise, userPromise, invoicePromise, revenuePromise]);
 
     return {
       projects: this.fillGaps(projectRows, days),

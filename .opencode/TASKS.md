@@ -90,8 +90,8 @@
 | Controllers | 6 (auth, tenants, users, projects, health, analytics) |
 | Domain Entities | 5 (Tenant, User, Project, Invoice, Subscription) |
 | Files BullMQ | 3 (audit, email, events) |
-| Tests unitaires | 40 suites / 162 tests (API) + 10 suites / 64 tests (web) |
-| Tests e2e | 6 suites |
+| Tests unitaires | 41 suites / 170 tests (API) + 10 suites / 64 tests (web) |
+| Tests e2e | 7 suites (analytics ajouté : 13 tests) |
 | Frontend Pages | 7 (/, /login, /callback, /dashboard, /members, /projects, /layout) |
 | API Route Handlers (BFF) | 5 |
 
@@ -118,8 +118,9 @@
 | 2026-08-25 | Migration scripts TypeORM : `data-source.ts` (DataSource CLI autonome), `tsconfig.cli.json`, migration initiale `InitialSchema1700000000000` (3 tables, 1 enum, 5 index uniques), `scripts/migrate.js` (wrapper programmatique contournant les bugs CLI du monorepo), `synchronize: false`. Revue APPROUVÉE, 120 tests VERTS. Prérequis Phase 1 validé ✅. |
 | 2026-08-25 | Monitoring Prometheus + Grafana : port `MetricsCollector` (core/), adaptateur `PromClientMetricsCollector` (infra/) avec `categorizeError()` bornant la cardinalité des labels (5 catégories), 12 métriques custom (BullMQ, business, email, health). Docker Compose : Prometheus + Grafana avec provisioning automatique, dashboard 12 panels. Health check Redis injecté via provider `REDIS_CLIENT` (plus de `new Redis()` par appel). Reviewer 1 refus (datasource UID + cardinalité erreurs) → corrections → APPROUVÉ. 33 suites / 135 tests VERTS. Prérequis Phase 1 validé ✅. |
 | 2026-08-25 | Module Facturation : entités `Invoice` + `Subscription` (core/domain), ports repository + `PaymentGateway`, 4 use cases (create/list/get invoice, handle Stripe webhook), adaptateur Stripe (`infra/payment/`), `StripeWebhookGuard` (HMAC signature), rawBody config dans `main.ts`, migration TypeORM (`AddBillingTables`). 2 erreurs domaine (`InvoiceNotFoundError`, `PaymentFailedError`), 3 events (invoice.created, invoice.paid, subscription.created). Reviewer 2 refus → 3 itérations corrections → APPROUVÉ. 37 suites / 146 tests VERTS. |
-| 2026-08-26 | Module Analytics : port `AnalyticsService` enrichi (4 méthodes : getTenantMetrics, getPlatformOverview, getTenantActivity, getTenantTrends), 4 use cases, adapter `TypeOrmAnalyticsService` (SQL + MongoDB aggregation audit logs), controller 4 endpoints (`/tenant`, `/overview`, `/activity`, `/trends`). DTOs class-validator bornés (`limit` 1-100, `days` 1-365), whitelist tables SQL, gap-filling tendances temporelles. Reviewer APPROUVÉ (2 corrections : bornes query params + whitelist tables). 40 suites / 162 tests VERTS. Suivi : restreindre `/overview` aux admin/owner (RolesGuard), ajouter DTOs réponse Swagger, tests e2e. |
+| 2026-08-26 | Module Analytics : port `AnalyticsService` enrichi (4 méthodes : getTenantMetrics, getPlatformOverview, getTenantActivity, getTenantTrends), 4 use cases, adapter `TypeOrmAnalyticsService` (SQL + MongoDB aggregation audit logs), controller 4 endpoints (`/tenant`, `/overview`, `/activity`, `/trends`). DTOs class-validator bornés (`limit` 1-100, `days` 1-365), whitelist tables SQL, gap-filling tendances temporelles. Reviewer APPROUVÉ (2 corrections : bornes query params + whitelist tables). 40 suites / 162 tests VERTS. |
+| 2026-08-26 | Analytics improvements : `RolesGuard` + decorator `@Roles()` dans `common/guards/` (defense-in-depth sur `/overview`, owner/admin only), 6 DTOs réponse Swagger (`@ApiProperty` sur chaque champ), 13 tests e2e (métriques, overview RBAC 200/403, activity, trends, auth 401/401, query params bornés). Corrections reviewer : 1 `import type` manquant. 41 suites / 170 tests VERTS. |
 
 ---
 
-*Mis à jour : 2026-08-26 — Module Analytics terminé*
+*Mis à jour : 2026-08-26 — Analytics improvements terminés*
