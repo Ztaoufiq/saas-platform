@@ -18,7 +18,9 @@
     "test:e2e": "npm run test:e2e -w @saas/api"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "concurrently": "^9.1.0",
+    "typescript": "5.9.3",
+    "typescript-language-server": "6.0.0"
   },
   "engines": {
     "node": ">=22",

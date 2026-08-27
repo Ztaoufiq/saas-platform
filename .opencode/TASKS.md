@@ -48,7 +48,7 @@
 - [x] **Module Facturation** : Entités Invoice/Subscription, use cases CRUD, webhook Stripe, StripeWebhookGuard (HMAC), rawBody config — session du 2026-08-25
 - [x] **Rate Limiting** : Protection API contre les abus (ThrottlerModule NestJS)
 - [x] **Logging structuré** : Pino (nestjs-pino) + correlation IDs (x-correlation-id), request logging interceptor, security logging (TenantGuard), PII masking (maskEmail), LOG_LEVEL/LOG_FORMAT env vars — session du 2026-08-25
-- [ ] **Intégration n8n** : Workflow automation self-hosté sur EKS. Ports & adapter dans core/infra, webhook REST endpoint pour déclencher les workflows, isolation multi-tenant (tenantId dans chaque workflow). Cas d'usage : audit notifications, onboarding automatique, alertes error rate, data export. Déploiement Terraform + Helm.
+- [x] **Intégration n8n** : Workflow automation self-hosté sur EKS. Ports & adapter dans core/infra, webhook REST endpoint pour déclencher les workflows, isolation multi-tenant (tenantId dans chaque workflow). Cas d'usage : audit notifications, onboarding automatique, alertes error rate, data export. Déploiement Terraform + Helm. — session du 2026-08-26
 
 ### Priorité Basse
 - [ ] **README.md** : Documentation complète du projet (setup, architecture, contribution)
@@ -85,13 +85,13 @@
 
 | Composant | Nombre |
 |-----------|--------|
-| Use Cases | 17 |
-| Ports (interfaces) | 10 (dont `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`) |
-| Controllers | 6 (auth, tenants, users, projects, health, analytics) |
-| Domain Entities | 5 (Tenant, User, Project, Invoice, Subscription) |
-| Files BullMQ | 3 (audit, email, events) |
-| Tests unitaires | 41 suites / 170 tests (API) + 10 suites / 64 tests (web) |
-| Tests e2e | 7 suites (analytics ajouté : 13 tests) |
+| Use Cases | 21 |
+| Ports (interfaces) | 12 (dont `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`, `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`) |
+| Controllers | 8 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook) |
+| Domain Entities | 6 (Tenant, User, Project, Invoice, Subscription, Workflow) |
+| Files BullMQ | 4 (audit, email, events, n8n + fan-out) |
+| Tests unitaires | 50 suites / 216 tests (API) + 10 suites / 64 tests (web) |
+| Tests e2e | 9 suites / 82 tests |
 | Frontend Pages | 7 (/, /login, /callback, /dashboard, /members, /projects, /layout) |
 | API Route Handlers (BFF) | 5 |
 
@@ -120,7 +120,8 @@
 | 2026-08-25 | Module Facturation : entités `Invoice` + `Subscription` (core/domain), ports repository + `PaymentGateway`, 4 use cases (create/list/get invoice, handle Stripe webhook), adaptateur Stripe (`infra/payment/`), `StripeWebhookGuard` (HMAC signature), rawBody config dans `main.ts`, migration TypeORM (`AddBillingTables`). 2 erreurs domaine (`InvoiceNotFoundError`, `PaymentFailedError`), 3 events (invoice.created, invoice.paid, subscription.created). Reviewer 2 refus → 3 itérations corrections → APPROUVÉ. 37 suites / 146 tests VERTS. |
 | 2026-08-26 | Module Analytics : port `AnalyticsService` enrichi (4 méthodes : getTenantMetrics, getPlatformOverview, getTenantActivity, getTenantTrends), 4 use cases, adapter `TypeOrmAnalyticsService` (SQL + MongoDB aggregation audit logs), controller 4 endpoints (`/tenant`, `/overview`, `/activity`, `/trends`). DTOs class-validator bornés (`limit` 1-100, `days` 1-365), whitelist tables SQL, gap-filling tendances temporelles. Reviewer APPROUVÉ (2 corrections : bornes query params + whitelist tables). 40 suites / 162 tests VERTS. |
 | 2026-08-26 | Analytics improvements : `RolesGuard` + decorator `@Roles()` dans `common/guards/` (defense-in-depth sur `/overview`, owner/admin only), 6 DTOs réponse Swagger (`@ApiProperty` sur chaque champ), 13 tests e2e (métriques, overview RBAC 200/403, activity, trends, auth 401/401, query params bornés). Corrections reviewer : 1 `import type` manquant. 41 suites / 170 tests VERTS. |
+| 2026-08-26 | Intégration n8n : entité `Workflow` (core/domain), ports `WorkflowRepository` + `N8nGateway`, 4 use cases (create/list/trigger/toggle), adaptateur `HttpN8nGateway` + `TypeOrmWorkflowRepository`, `N8nWorkflowProcessor` BullMQ sur file dédiée `QUEUES.N8N` (fan-out depuis le publisher), webhook callback n8n (fail-closed guard, constant-time), RBAC owner/admin + validateur SSRF (`isSafeWebhookUrl`), migration `AddN8nWorkflowsTable`. Reviewer : 1 refus (C1 : DI N8N_GATEWAY hors portée → bootstrap en échec ; M1 : 2 workers sur QUEUES.EVENTS ; M2 : webhook + skip-throttle + fail-open ; M3 : RBAC ; M4 : SSRF ; m1-m8 mineurs) → corrections → APPROUVÉ. Tests : 50 suites / 216 unit + 9 suites / 82 e2e + 64 web VERTS. |
 
 ---
 
-*Mis à jour : 2026-08-26 — Analytics improvements terminés*
+*Mis à jour : 2026-08-26 — Intégration n8n terminée*

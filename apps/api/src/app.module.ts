@@ -17,6 +17,7 @@ import {
   jwtConfig,
   logConfig,
   monitoringConfig,
+  n8nConfig,
   oauthConfig,
   redisConfig,
   stripeConfig,
@@ -31,6 +32,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { HealthModule } from './modules/health/health.module';
+import { N8nModule } from './modules/n8n/n8n.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 import { UsersModule } from './modules/users/users.module';
@@ -70,6 +72,7 @@ import { UsersModule } from './modules/users/users.module';
         logConfig,
         monitoringConfig,
         stripeConfig,
+        n8nConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({
@@ -85,6 +88,7 @@ import { UsersModule } from './modules/users/users.module';
     TenantsModule,
     UsersModule,
     ProjectsModule,
+    N8nModule,
     BillingModule,
     AnalyticsModule,
   ],

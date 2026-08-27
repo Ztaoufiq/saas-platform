@@ -8,6 +8,7 @@ import { PROJECT_REPOSITORY } from '../../core/application/ports/project.reposit
 import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
 import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
+import { WORKFLOW_REPOSITORY } from '../../core/application/ports/workflow.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
 import { InvoiceEntity } from './typeorm/invoice.entity';
@@ -20,6 +21,8 @@ import { TenantEntity } from './typeorm/tenant.entity';
 import { TypeOrmTenantRepository } from './typeorm/tenant.repository';
 import { UserEntity } from './typeorm/user.entity';
 import { TypeOrmUserRepository } from './typeorm/user.repository';
+import { WorkflowEntity } from './typeorm/workflow.entity';
+import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
 
 @Global()
 @Module({
@@ -40,6 +43,7 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
           ProjectEntity,
           InvoiceEntity,
           SubscriptionEntity,
+          WorkflowEntity,
         ],
         autoLoadEntities: true,
         // Schema is managed exclusively by TypeORM migrations (run via
@@ -54,6 +58,7 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
       ProjectEntity,
       InvoiceEntity,
       SubscriptionEntity,
+      WorkflowEntity,
     ]),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
@@ -76,6 +81,7 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
       useClass: TypeOrmSubscriptionRepository,
     },
     { provide: AUDIT_LOG_REPOSITORY, useClass: AuditLogRepository },
+    { provide: WORKFLOW_REPOSITORY, useClass: TypeOrmWorkflowRepository },
   ],
   exports: [
     TENANT_REPOSITORY,
@@ -84,6 +90,7 @@ import { TypeOrmUserRepository } from './typeorm/user.repository';
     INVOICE_REPOSITORY,
     SUBSCRIPTION_REPOSITORY,
     AUDIT_LOG_REPOSITORY,
+    WORKFLOW_REPOSITORY,
   ],
 })
 export class PersistenceModule {}

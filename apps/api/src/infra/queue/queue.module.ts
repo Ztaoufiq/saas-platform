@@ -30,6 +30,7 @@ import { EventsProcessor } from './events.processor';
     BullModule.registerQueue({ name: QUEUES.AUDIT }),
     BullModule.registerQueue({ name: QUEUES.EMAIL }),
     BullModule.registerQueue({ name: QUEUES.EVENTS }),
+    BullModule.registerQueue({ name: QUEUES.N8N }),
   ],
   providers: [
     AuditProcessor,

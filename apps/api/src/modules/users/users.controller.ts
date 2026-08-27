@@ -72,6 +72,7 @@ export class UsersController {
   }
 
   @Post(':id/invite')
+  @HttpCode(HttpStatus.OK)
   invite(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,

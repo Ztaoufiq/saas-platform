@@ -75,6 +75,11 @@ export const stripeConfig = registerAs('stripe', () => ({
   webhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
 }));
 
+export const n8nConfig = registerAs('n8n', () => ({
+  baseUrl: process.env.N8N_BASE_URL ?? '',
+  webhookSecret: process.env.N8N_WEBHOOK_SECRET ?? '',
+}));
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(

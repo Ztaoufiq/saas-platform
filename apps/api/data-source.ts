@@ -5,6 +5,9 @@ import { DataSource, DataSourceOptions } from 'typeorm';
 import { TenantEntity } from './src/infra/persistence/typeorm/tenant.entity.js';
 import { UserEntity } from './src/infra/persistence/typeorm/user.entity.js';
 import { ProjectEntity } from './src/infra/persistence/typeorm/project.entity.js';
+import { InvoiceEntity } from './src/infra/persistence/typeorm/invoice.entity.js';
+import { SubscriptionEntity } from './src/infra/persistence/typeorm/subscription.entity.js';
+import { WorkflowEntity } from './src/infra/persistence/typeorm/workflow.entity.js';
 
 // Load .env for CLI context (outside NestJS ConfigModule)
 // Compiled to dist-migrations/, so go up one level to reach apps/api/.env
@@ -17,7 +20,14 @@ const options: DataSourceOptions = {
   username: process.env.POSTGRES_USER ?? 'saas',
   password: process.env.POSTGRES_PASSWORD ?? 'saas',
   database: process.env.POSTGRES_DB ?? 'saas',
-  entities: [TenantEntity, UserEntity, ProjectEntity],
+  entities: [
+    TenantEntity,
+    UserEntity,
+    ProjectEntity,
+    InvoiceEntity,
+    SubscriptionEntity,
+    WorkflowEntity,
+  ],
   migrations: ['dist-migrations/src/migrations/*.js'],
   synchronize: false,
   logging: ['error', 'warn', 'info'],

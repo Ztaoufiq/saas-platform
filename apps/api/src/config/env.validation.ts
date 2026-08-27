@@ -195,6 +195,15 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   STRIPE_WEBHOOK_SECRET?: string;
+
+  // n8n (workflow automation) — optional; if not configured, gateway is inactive
+  @IsOptional()
+  @IsString()
+  N8N_BASE_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  N8N_WEBHOOK_SECRET?: string;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {
