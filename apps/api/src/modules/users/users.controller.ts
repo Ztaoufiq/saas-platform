@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -20,6 +21,7 @@ import { UpdateUserRoleUseCase } from '../../core/application/use-cases/update-u
 import { CurrentUser } from '../../infra/auth/current-user.decorator';
 import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator';
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
+import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 
 @ApiTags('users')
@@ -40,8 +42,15 @@ export class UsersController {
   }
 
   @Get()
-  list(@CurrentUser() user: AuthenticatedUser) {
-    return this.listUsers.execute({ tenantId: user.tenantId });
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListUsersQueryDto,
+  ) {
+    return this.listUsers.execute({
+      tenantId: user.tenantId,
+      limit: query.limit ?? 20,
+      cursor: query.cursor ?? null,
+    });
   }
 
   @Patch(':id')

@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -21,6 +22,7 @@ import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator'
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { StripeWebhookGuard } from '../../infra/payment/stripe-webhook.guard';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
+import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 
 @ApiTags('billing')
 @Controller('billing')
@@ -49,8 +51,15 @@ export class BillingController {
   @Get('invoices')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, TenantGuard)
-  list(@CurrentUser() user: AuthenticatedUser) {
-    return this.listInvoices.execute({ tenantId: user.tenantId });
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListInvoicesQueryDto,
+  ) {
+    return this.listInvoices.execute({
+      tenantId: user.tenantId,
+      limit: query.limit ?? 20,
+      cursor: query.cursor ?? null,
+    });
   }
 
   @Get('invoices/:id')

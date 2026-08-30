@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -22,6 +23,7 @@ import { CurrentUser } from '../../infra/auth/current-user.decorator';
 import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator';
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { CreateProjectDto } from './dto/create-project.dto';
+import { ListProjectsQueryDto } from './dto/list-projects-query.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 
 @ApiTags('projects')
@@ -49,8 +51,15 @@ export class ProjectsController {
   }
 
   @Get()
-  list(@CurrentUser() user: AuthenticatedUser) {
-    return this.listProjects.execute({ tenantId: user.tenantId });
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListProjectsQueryDto,
+  ) {
+    return this.listProjects.execute({
+      tenantId: user.tenantId,
+      limit: query.limit ?? 20,
+      cursor: query.cursor ?? null,
+    });
   }
 
   @Get(':id')

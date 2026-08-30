@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -27,7 +28,9 @@ import { CurrentUser } from '../../infra/auth/current-user.decorator';
 import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator';
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { CreateWorkflowDto } from './dto/create-workflow.dto';
+import { ListWorkflowsQueryDto } from './dto/list-workflows-query.dto';
 import { TriggerWorkflowDto } from './dto/trigger-workflow.dto';
+import { WorkflowPageDto } from './dto/workflow-page.dto';
 import {
   N8nWorkflowResultDto,
   WorkflowResponseDto,
@@ -73,14 +76,20 @@ export class N8nController {
   @UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
   @Roles('owner', 'admin')
   @ApiOperation({ summary: 'List n8n workflows for the current tenant' })
-  @ApiResponse({ status: 200, type: [WorkflowResponseDto] })
+  @ApiResponse({ status: 200, type: WorkflowPageDto })
   async list(
     @CurrentUser() user: AuthenticatedUser,
-  ): Promise<WorkflowResponseDto[]> {
-    const workflows = await this.listWorkflows.execute({
+    @Query() query: ListWorkflowsQueryDto,
+  ) {
+    const page = await this.listWorkflows.execute({
       tenantId: user.tenantId,
+      limit: query.limit ?? 20,
+      cursor: query.cursor ?? null,
     });
-    return workflows.map((workflow) => toWorkflowResponseDto(workflow));
+    return {
+      items: page.items.map((workflow) => toWorkflowResponseDto(workflow)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Post('workflows/:id/trigger')
