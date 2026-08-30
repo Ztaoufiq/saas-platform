@@ -2,17 +2,21 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
+import type {
+  CursorPage,
+  CursorParams,
+} from '../../../core/application/ports/pagination';
 import {
   CreateProjectParams,
   DeleteProjectParams,
   FindProjectBySlugParams,
   FindProjectParams,
-  ListProjectsParams,
   ProjectRepository,
   UpdateProjectParams,
 } from '../../../core/application/ports/project.repository';
 import { Project } from '../../../core/domain/project.entity';
 import { ConflictError, NotFoundError } from '../../../core/errors/domain-error';
+import { decodeCursor, encodeCursor } from './cursor';
 import { ProjectEntity } from './project.entity';
 
 @Injectable()
@@ -44,13 +48,40 @@ export class TypeOrmProjectRepository implements ProjectRepository {
     }
   }
 
-  async list(params: ListProjectsParams): Promise<Project[]> {
+  async list(params: CursorParams): Promise<CursorPage<Project>> {
     try {
-      const rows = await this.repo.find({
-        where: { tenantId: params.tenantId },
-        order: { createdAt: 'ASC' },
-      });
-      return rows.map((row) => this.toDomain(row));
+      const qb = this.repo
+        .createQueryBuilder('project')
+        .where('project.tenantId = :tenantId', { tenantId: params.tenantId })
+        .orderBy('project.createdAt', 'ASC')
+        .addOrderBy('project.id', 'ASC')
+        .take(params.limit + 1);
+
+      if (params.cursor) {
+        const cursor = decodeCursor(params.cursor);
+        qb.andWhere(
+          '(project.createdAt > :cursorCreatedAt OR (project.createdAt = :cursorCreatedAt AND project.id > :cursorId))',
+          {
+            cursorCreatedAt: cursor.createdAt,
+            cursorId: cursor.id,
+          },
+        );
+      }
+
+      const rows = await qb.getMany();
+      const hasMore = rows.length > params.limit;
+      const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+
+      const last = pageRows[pageRows.length - 1];
+      const nextCursor =
+        hasMore && last
+          ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id })
+          : null;
+
+      return {
+        items: pageRows.map((row) => this.toDomain(row)),
+        nextCursor,
+      };
     } catch (error) {
       throw this.mapReadError(error);
     }

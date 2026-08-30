@@ -7,11 +7,15 @@ import type {
   CreateWorkflowParams,
   FindActiveByEventTypeParams,
   FindWorkflowParams,
-  ListWorkflowsParams,
   ToggleWorkflowParams,
   WorkflowRepository,
 } from '../../../core/application/ports/workflow.repository';
+import type {
+  CursorPage,
+  CursorParams,
+} from '../../../core/application/ports/pagination';
 import { Workflow } from '../../../core/domain/workflow.entity';
+import { decodeCursor, encodeCursor } from './cursor';
 import { WorkflowEntity } from './workflow.entity';
 
 @Injectable()
@@ -32,13 +36,40 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
     }
   }
 
-  async list(params: ListWorkflowsParams): Promise<Workflow[]> {
+  async list(params: CursorParams): Promise<CursorPage<Workflow>> {
     try {
-      const rows = await this.repo.find({
-        where: { tenantId: params.tenantId },
-        order: { createdAt: 'ASC' },
-      });
-      return rows.map((row) => this.toDomain(row));
+      const qb = this.repo
+        .createQueryBuilder('workflow')
+        .where('workflow.tenantId = :tenantId', { tenantId: params.tenantId })
+        .orderBy('workflow.createdAt', 'ASC')
+        .addOrderBy('workflow.id', 'ASC')
+        .take(params.limit + 1);
+
+      if (params.cursor) {
+        const cursor = decodeCursor(params.cursor);
+        qb.andWhere(
+          '(workflow.createdAt > :cursorCreatedAt OR (workflow.createdAt = :cursorCreatedAt AND workflow.id > :cursorId))',
+          {
+            cursorCreatedAt: cursor.createdAt,
+            cursorId: cursor.id,
+          },
+        );
+      }
+
+      const rows = await qb.getMany();
+      const hasMore = rows.length > params.limit;
+      const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+
+      const last = pageRows[pageRows.length - 1];
+      const nextCursor =
+        hasMore && last
+          ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id })
+          : null;
+
+      return {
+        items: pageRows.map((row) => this.toDomain(row)),
+        nextCursor,
+      };
     } catch (error) {
       throw this.mapReadError(error);
     }

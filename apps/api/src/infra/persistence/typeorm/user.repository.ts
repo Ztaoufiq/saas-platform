@@ -2,17 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
+import type {
+  CursorPage,
+  CursorParams,
+} from '../../../core/application/ports/pagination';
 import {
   CountUsersByTenantParams,
   CreateUserParams,
   DeleteUserParams,
   FindUserByEmailParams,
   FindUserParams,
-  ListUsersParams,
   UpdateUserRoleParams,
   UserRepository,
 } from '../../../core/application/ports/user.repository';
 import { User, UserRole } from '../../../core/domain/user.entity';
+import { decodeCursor, encodeCursor } from './cursor';
 import { UserEntity, UserRoleColumn } from './user.entity';
 
 const ROLE_TO_COLUMN: Record<UserRole, UserRoleColumn> = {
@@ -81,12 +85,37 @@ export class TypeOrmUserRepository implements UserRepository {
     return this.repo.count({ where: { tenantId: params.tenantId } });
   }
 
-  async list(params: ListUsersParams): Promise<User[]> {
-    const rows = await this.repo.find({
-      where: { tenantId: params.tenantId },
-      order: { createdAt: 'ASC' },
-    });
-    return rows.map((row) => this.toDomain(row));
+  async list(params: CursorParams): Promise<CursorPage<User>> {
+    const qb = this.repo
+      .createQueryBuilder('user')
+      .where('user.tenantId = :tenantId', { tenantId: params.tenantId })
+      .orderBy('user.createdAt', 'ASC')
+      .addOrderBy('user.id', 'ASC')
+      .take(params.limit + 1);
+
+    if (params.cursor) {
+      const cursor = decodeCursor(params.cursor);
+      qb.andWhere(
+        '(user.createdAt > :cursorCreatedAt OR (user.createdAt = :cursorCreatedAt AND user.id > :cursorId))',
+        {
+          cursorCreatedAt: cursor.createdAt,
+          cursorId: cursor.id,
+        },
+      );
+    }
+
+    const rows = await qb.getMany();
+    const hasMore = rows.length > params.limit;
+    const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor =
+      hasMore && last ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id }) : null;
+
+    return {
+      items: pageRows.map((row) => this.toDomain(row)),
+      nextCursor,
+    };
   }
 
   async updateRole(params: UpdateUserRoleParams): Promise<User | null> {

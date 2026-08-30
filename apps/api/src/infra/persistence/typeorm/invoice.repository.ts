@@ -2,15 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
+import type {
+  CursorPage,
+  CursorParams,
+} from '../../../core/application/ports/pagination';
 import {
   CreateInvoiceParams,
   FindInvoiceByStripeIdParams,
   FindInvoiceParams,
   InvoiceRepository,
-  ListInvoicesParams,
   UpdateInvoiceStatusParams,
 } from '../../../core/application/ports/invoice.repository';
 import { Invoice, InvoiceStatus } from '../../../core/domain/invoice.entity';
+import { decodeCursor, encodeCursor } from './cursor';
 import { InvoiceEntity, InvoiceStatusColumn } from './invoice.entity';
 
 const STATUS_TO_COLUMN: Record<InvoiceStatus, InvoiceStatusColumn> = {
@@ -52,12 +56,39 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
     return row ? this.toDomain(row) : null;
   }
 
-  async list(params: ListInvoicesParams): Promise<Invoice[]> {
-    const rows = await this.repo.find({
-      where: { tenantId: params.tenantId },
-      order: { createdAt: 'DESC' },
-    });
-    return rows.map((row) => this.toDomain(row));
+  async list(params: CursorParams): Promise<CursorPage<Invoice>> {
+    const qb = this.repo
+      .createQueryBuilder('invoice')
+      .where('invoice.tenantId = :tenantId', { tenantId: params.tenantId })
+      .orderBy('invoice.createdAt', 'DESC')
+      .addOrderBy('invoice.id', 'DESC')
+      .take(params.limit + 1);
+
+    if (params.cursor) {
+      const cursor = decodeCursor(params.cursor);
+      qb.andWhere(
+        '(invoice.createdAt < :cursorCreatedAt OR (invoice.createdAt = :cursorCreatedAt AND invoice.id < :cursorId))',
+        {
+          cursorCreatedAt: cursor.createdAt,
+          cursorId: cursor.id,
+        },
+      );
+    }
+
+    const rows = await qb.getMany();
+    const hasMore = rows.length > params.limit;
+    const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeCursor({ createdAt: last.createdAt.toISOString(), id: last.id })
+        : null;
+
+    return {
+      items: pageRows.map((row) => this.toDomain(row)),
+      nextCursor,
+    };
   }
 
   async create(params: CreateInvoiceParams): Promise<Invoice> {
