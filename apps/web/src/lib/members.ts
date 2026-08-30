@@ -13,7 +13,10 @@ export type MemberRole = 'owner' | 'admin' | 'member';
 
 export async function fetchMembers(): Promise<Member[] | null> {
   try {
-    return await apiFetch<Member[]>('/users');
+    const page = await apiFetch<{ items: Member[]; nextCursor: string | null }>(
+      '/users',
+    );
+    return page.items;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;

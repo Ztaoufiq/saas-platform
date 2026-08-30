@@ -27,7 +27,7 @@ describe('fetchMembers', () => {
     const members = [
       { id: 'u1', tenantId: 't1', email: 'a@b.com', displayName: 'Alice', role: 'admin', createdAt: '2025-01-01' },
     ];
-    mockApiFetch.mockResolvedValueOnce(members);
+    mockApiFetch.mockResolvedValueOnce({ items: members, nextCursor: null });
 
     const result = await fetchMembers();
     expect(result).toEqual(members);

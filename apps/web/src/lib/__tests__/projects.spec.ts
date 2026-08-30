@@ -35,7 +35,7 @@ describe('fetchProjects', () => {
         updatedAt: '2025-01-01',
       },
     ];
-    mockApiFetch.mockResolvedValueOnce(projects);
+    mockApiFetch.mockResolvedValueOnce({ items: projects, nextCursor: null });
 
     const result = await fetchProjects();
     expect(result).toEqual(projects);

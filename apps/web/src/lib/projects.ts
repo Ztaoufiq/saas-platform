@@ -18,7 +18,10 @@ export interface CreateProjectInput {
 
 export async function fetchProjects(): Promise<Project[] | null> {
   try {
-    return await apiFetch<Project[]>('/projects');
+    const page = await apiFetch<{ items: Project[]; nextCursor: string | null }>(
+      '/projects',
+    );
+    return page.items;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
