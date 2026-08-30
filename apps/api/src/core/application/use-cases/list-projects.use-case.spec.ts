@@ -14,30 +14,46 @@ describe('ListProjectsUseCase', () => {
 
   const useCase = new ListProjectsUseCase(repo);
 
+  const project = Project.create({
+    id: '1',
+    tenantId: 'tenant-a',
+    name: 'Website redesign',
+    slug: 'website-redesign',
+    description: null,
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('retourne les projets du tenant', async () => {
-    const project = Project.create({
-      id: '1',
-      tenantId: 'tenant-a',
-      name: 'Website redesign',
-      slug: 'website-redesign',
-      description: null,
+  it('retourne la page de projets du tenant', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({
+      items: [project],
+      nextCursor: null,
     });
-    (repo.list as jest.Mock).mockResolvedValue([project]);
 
-    const result = await useCase.execute({ tenantId: 'tenant-a' });
+    const result = await useCase.execute({ tenantId: 'tenant-a', limit: 20 });
 
-    expect(result).toEqual([project]);
-    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a' });
+    expect(result).toEqual({ items: [project], nextCursor: null });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 20 });
   });
 
-  it('retourne une liste vide quand le tenant n’a aucun projet', async () => {
-    (repo.list as jest.Mock).mockResolvedValue([]);
+  it('borne la limite entre 1 et 100 (défense en profondeur)', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
 
-    await expect(useCase.execute({ tenantId: 'tenant-a' })).resolves.toEqual([]);
-    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a' });
+    await useCase.execute({ tenantId: 'tenant-a', limit: 500 });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 100 });
+
+    await useCase.execute({ tenantId: 'tenant-a', limit: 0 });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 1 });
+  });
+
+  it('retourne une page vide quand le tenant n’a aucun projet', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
+
+    await expect(
+      useCase.execute({ tenantId: 'tenant-a', limit: 20 }),
+    ).resolves.toEqual({ items: [], nextCursor: null });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 20 });
   });
 });

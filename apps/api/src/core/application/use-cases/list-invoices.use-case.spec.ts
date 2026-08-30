@@ -13,30 +13,57 @@ describe('ListInvoicesUseCase', () => {
 
   const useCase = new ListInvoicesUseCase(invoiceRepository);
 
+  const invoices = [
+    Invoice.create({ id: 'inv-1', tenantId: 'tenant-1', amountCents: 1000 }),
+    Invoice.create({ id: 'inv-2', tenantId: 'tenant-1', amountCents: 2000 }),
+  ];
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('returns all invoices for a tenant', async () => {
-    const invoices = [
-      Invoice.create({ id: 'inv-1', tenantId: 'tenant-1', amountCents: 1000 }),
-      Invoice.create({ id: 'inv-2', tenantId: 'tenant-1', amountCents: 2000 }),
-    ];
-    (invoiceRepository.list as jest.Mock).mockResolvedValue(invoices);
+  it('returns a paginated page of invoices for a tenant', async () => {
+    (invoiceRepository.list as jest.Mock).mockResolvedValue({
+      items: invoices,
+      nextCursor: null,
+    });
 
-    const result = await useCase.execute({ tenantId: 'tenant-1' });
+    const result = await useCase.execute({ tenantId: 'tenant-1', limit: 20 });
 
-    expect(result).toHaveLength(2);
+    expect(result).toEqual({ items: invoices, nextCursor: null });
     expect(invoiceRepository.list).toHaveBeenCalledWith({
       tenantId: 'tenant-1',
+      limit: 20,
     });
   });
 
-  it('returns empty array when no invoices exist', async () => {
-    (invoiceRepository.list as jest.Mock).mockResolvedValue([]);
+  it('bounds the limit between 1 and 100', async () => {
+    (invoiceRepository.list as jest.Mock).mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
 
-    const result = await useCase.execute({ tenantId: 'tenant-1' });
+    await useCase.execute({ tenantId: 'tenant-1', limit: 250 });
+    expect(invoiceRepository.list).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      limit: 100,
+    });
 
-    expect(result).toHaveLength(0);
+    await useCase.execute({ tenantId: 'tenant-1', limit: 0 });
+    expect(invoiceRepository.list).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      limit: 1,
+    });
+  });
+
+  it('returns an empty page when no invoices exist', async () => {
+    (invoiceRepository.list as jest.Mock).mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
+
+    const result = await useCase.execute({ tenantId: 'tenant-1', limit: 20 });
+
+    expect(result).toEqual({ items: [], nextCursor: null });
   });
 });

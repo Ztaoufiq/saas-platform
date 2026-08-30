@@ -13,34 +13,48 @@ describe('ListWorkflowsUseCase', () => {
 
   const useCase = new ListWorkflowsUseCase(repo);
 
+  const workflows = [
+    Workflow.create({
+      id: 'wf-1',
+      tenantId: 'tenant-a',
+      name: 'Workflow 1',
+      n8nWorkflowId: 'wf_1',
+      webhookUrl: 'https://n8n.example.com/webhook/1',
+      eventType: 'user.registered',
+    }),
+  ];
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('returns workflows for the tenant', async () => {
-    const workflows = [
-      Workflow.create({
-        id: 'wf-1',
-        tenantId: 'tenant-a',
-        name: 'Workflow 1',
-        n8nWorkflowId: 'wf_1',
-        webhookUrl: 'https://n8n.example.com/webhook/1',
-        eventType: 'user.registered',
-      }),
-    ];
-    (repo.list as jest.Mock).mockResolvedValue(workflows);
+  it('returns a paginated page of workflows for the tenant', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({
+      items: workflows,
+      nextCursor: null,
+    });
 
-    const result = await useCase.execute({ tenantId: 'tenant-a' });
+    const result = await useCase.execute({ tenantId: 'tenant-a', limit: 20 });
 
-    expect(result).toEqual(workflows);
-    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a' });
+    expect(result).toEqual({ items: workflows, nextCursor: null });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 20 });
   });
 
-  it('returns empty array when no workflows exist', async () => {
-    (repo.list as jest.Mock).mockResolvedValue([]);
+  it('bounds the limit between 1 and 100', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
 
-    const result = await useCase.execute({ tenantId: 'tenant-a' });
+    await useCase.execute({ tenantId: 'tenant-a', limit: 500 });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 100 });
 
-    expect(result).toEqual([]);
+    await useCase.execute({ tenantId: 'tenant-a', limit: 0 });
+    expect(repo.list).toHaveBeenCalledWith({ tenantId: 'tenant-a', limit: 1 });
+  });
+
+  it('returns an empty page when no workflows exist', async () => {
+    (repo.list as jest.Mock).mockResolvedValue({ items: [], nextCursor: null });
+
+    const result = await useCase.execute({ tenantId: 'tenant-a', limit: 20 });
+
+    expect(result).toEqual({ items: [], nextCursor: null });
   });
 });
