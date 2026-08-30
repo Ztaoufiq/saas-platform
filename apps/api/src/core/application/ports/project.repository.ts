@@ -1,4 +1,5 @@
 import { Project } from '../../domain/project.entity';
+import type { CursorPage, CursorParams } from './pagination';
 
 export interface FindProjectParams {
   tenantId: string;
@@ -8,10 +9,6 @@ export interface FindProjectParams {
 export interface FindProjectBySlugParams {
   tenantId: string;
   slug: string;
-}
-
-export interface ListProjectsParams {
-  tenantId: string;
 }
 
 export interface CreateProjectParams {
@@ -37,7 +34,7 @@ export interface DeleteProjectParams {
 export interface ProjectRepository {
   findById(params: FindProjectParams): Promise<Project | null>;
   findBySlug(params: FindProjectBySlugParams): Promise<Project | null>;
-  list(params: ListProjectsParams): Promise<Project[]>;
+  list(params: CursorParams): Promise<CursorPage<Project>>;
   create(params: CreateProjectParams): Promise<Project>;
   update(params: UpdateProjectParams): Promise<Project>;
   delete(params: DeleteProjectParams): Promise<void>;

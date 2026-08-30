@@ -1,12 +1,9 @@
 import type { Workflow } from '../../domain/workflow.entity';
+import type { CursorPage, CursorParams } from './pagination';
 
 export interface FindWorkflowParams {
   tenantId: string;
   id: string;
-}
-
-export interface ListWorkflowsParams {
-  tenantId: string;
 }
 
 export interface CreateWorkflowParams {
@@ -29,7 +26,7 @@ export interface FindActiveByEventTypeParams {
 
 export interface WorkflowRepository {
   findById(params: FindWorkflowParams): Promise<Workflow | null>;
-  list(params: ListWorkflowsParams): Promise<Workflow[]>;
+  list(params: CursorParams): Promise<CursorPage<Workflow>>;
   create(params: CreateWorkflowParams): Promise<Workflow>;
   toggleActive(params: ToggleWorkflowParams): Promise<Workflow>;
   findActiveByEventType(params: FindActiveByEventTypeParams): Promise<Workflow[]>;
