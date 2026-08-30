@@ -15,6 +15,7 @@ Chaque scénario suit le format :
 | Isolation multi-tenant | `tenant-isolation.md` | API (e2e) |
 | Flux OAuth2 | `oauth2-flow.md` | API + Web |
 | File d'audit | `audit-queue.md` | API (BullMQ) |
+| Pagination curseur (isolation) | `cursor-pagination-isolation.md` | API (unit + e2e) |
 | Config CORS | `config-cors.md` | API (bootstrap) |
 | Garde OAuth2 non configuré | `oauth2-not-configured-503.md` | API (unit + e2e) |
 | Workflows n8n (CRUD, trigger, webhook, RBAC, SSRF) | `n8n-workflows.md` | API (unit + e2e) |
