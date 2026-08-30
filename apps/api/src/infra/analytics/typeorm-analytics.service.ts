@@ -188,19 +188,19 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
     );
 
     const invoicePromise = this.dataSource.query(
-      `SELECT DATE("createdAt") AS "date", COUNT(*)::int AS "count"
+      `SELECT DATE("created_at") AS "date", COUNT(*)::int AS "count"
        FROM "invoices"
-       WHERE "tenantId" = $1 AND "createdAt" >= $2
-       GROUP BY DATE("createdAt")
+       WHERE "tenantId" = $1 AND "created_at" >= $2
+       GROUP BY DATE("created_at")
        ORDER BY "date"`,
       [tenantId, startDate],
     ).catch(() => [] as Array<{ date: string; count: number }>);
 
     const revenuePromise = this.dataSource.query(
-      `SELECT DATE("createdAt") AS "date", SUM("amount_cents")::int AS "count"
+      `SELECT DATE("created_at") AS "date", SUM("amount_cents")::int AS "count"
        FROM "invoices"
-       WHERE "tenantId" = $1 AND "createdAt" >= $2 AND "status" = 'paid'
-       GROUP BY DATE("createdAt")
+       WHERE "tenantId" = $1 AND "created_at" >= $2 AND "status" = 'paid'
+       GROUP BY DATE("created_at")
        ORDER BY "date"`,
       [tenantId, startDate],
     ).catch(() => [] as Array<{ date: string; count: number }>);
@@ -238,12 +238,18 @@ export class TypeOrmAnalyticsService implements AnalyticsService {
   }
 
   private fillGaps(
-    rows: Array<{ date: string; count: number }>,
+    rows: Array<{ date: Date | string; count: number }>,
     days: number,
   ): TrendPoint[] {
     const countsByDate = new Map<string, number>();
     for (const row of rows) {
-      countsByDate.set(String(row.date), row.count);
+      // The pg driver may return `date` as a Date or a string; normalize to a
+      // YYYY-MM-DD key that matches the ISO slice used below.
+      const key =
+        row.date instanceof Date
+          ? row.date.toISOString().slice(0, 10)
+          : String(row.date).slice(0, 10);
+      countsByDate.set(key, row.count);
     }
 
     const points: TrendPoint[] = [];
