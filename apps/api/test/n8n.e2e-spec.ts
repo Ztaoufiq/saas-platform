@@ -127,7 +127,7 @@ describe('n8n workflows e2e', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(empty.status).toBe(200);
-    expect(empty.body).toEqual([]);
+    expect(empty.body.items).toEqual([]);
 
     await request(app.getHttpServer())
       .post('/api/v1/n8n/workflows')
@@ -142,8 +142,8 @@ describe('n8n workflows e2e', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(list.status).toBe(200);
-    expect(list.body).toHaveLength(1);
-    expect(list.body[0]).toMatchObject({ name: basePayload.name });
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0]).toMatchObject({ name: basePayload.name });
   });
 
   it('toggles a workflow (200)', async () => {
@@ -288,7 +288,7 @@ describe('n8n workflows e2e', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(listA.status).toBe(200);
-    expect(listA.body).toEqual([]);
+    expect(listA.body.items).toEqual([]);
   });
 
   it('rejects invalid URL in webhookUrl (400)', async () => {

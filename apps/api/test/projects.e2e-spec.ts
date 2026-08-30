@@ -119,7 +119,7 @@ describe('Projects e2e (projects-crud)', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(empty.status).toBe(200);
-    expect(empty.body).toEqual([]);
+    expect(empty.body.items).toEqual([]);
 
     await request(app.getHttpServer())
       .post('/api/v1/projects')
@@ -134,8 +134,8 @@ describe('Projects e2e (projects-crud)', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(list.status).toBe(200);
-    expect(list.body).toHaveLength(1);
-    expect(list.body[0]).toMatchObject(basePayload);
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0]).toMatchObject(basePayload);
   });
 
   it('refuse un slug dupliqué dans le même tenant (409 Project.CONFLICT)', async () => {

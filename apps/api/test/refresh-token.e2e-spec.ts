@@ -19,10 +19,10 @@ import type {
   CreateUserParams,
   FindUserByEmailParams,
   FindUserParams,
-  ListUsersParams,
   UpdateUserRoleParams,
   UserRepository,
 } from '../src/core/application/ports/user.repository';
+import type { CursorPage, CursorParams } from '../src/core/application/ports/pagination';
 import { CreateTenantUseCase } from '../src/core/application/use-cases/create-tenant.use-case';
 import { GetTenantBySlugUseCase } from '../src/core/application/use-cases/get-tenant-by-slug.use-case';
 import { RegisterUserUseCase } from '../src/core/application/use-cases/register-user.use-case';
@@ -88,10 +88,11 @@ class InMemoryUserRepository implements UserRepository {
     return count;
   }
 
-  async list(params: ListUsersParams): Promise<User[]> {
-    return [...this.users.values()].filter(
+  async list(params: CursorParams): Promise<CursorPage<User>> {
+    const items = [...this.users.values()].filter(
       (user) => user.tenantId === params.tenantId,
     );
+    return { items, nextCursor: null };
   }
 
   async updateRole(params: UpdateUserRoleParams): Promise<User | null> {

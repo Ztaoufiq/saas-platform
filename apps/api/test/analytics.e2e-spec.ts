@@ -75,6 +75,19 @@ describe('Analytics e2e', () => {
       .send({ name, slug });
   }
 
+  async function createInvoice(
+    token: string,
+    tenantId: string,
+    amountCents: number,
+  ): Promise<void> {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/billing/invoices')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-tenant-id', tenantId)
+      .send({ amountCents, currency: 'usd' });
+    expect(res.status).toBe(201);
+  }
+
   beforeAll(async () => {
     jest.setTimeout(30_000);
 
@@ -307,6 +320,21 @@ describe('Analytics e2e', () => {
           expect(typeof point.count).toBe('number');
         }
       }
+    });
+
+    it('reflects created invoices in the invoices trend (SQL column fix)', async () => {
+      await createInvoice(tokenOwnerA, tenantAId, 5000);
+
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/analytics/trends?days=30')
+        .set('Authorization', `Bearer ${tokenOwnerA}`)
+        .set('x-tenant-id', tenantAId);
+
+      expect(res.status).toBe(200);
+      const invoicesTotal = (
+        res.body.invoices as Array<{ count: number }>
+      ).reduce((sum: number, point: { count: number }) => sum + point.count, 0);
+      expect(invoicesTotal).toBeGreaterThan(0);
     });
   });
 

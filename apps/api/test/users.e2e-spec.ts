@@ -180,8 +180,8 @@ describe('Users e2e (members management)', () => {
       .set('x-tenant-id', tenantAId);
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(3);
-    const emails = res.body.map((user: { email: string }) => user.email);
+    expect(res.body.items).toHaveLength(3);
+    const emails = res.body.items.map((user: { email: string }) => user.email);
     expect(emails).toEqual(
       expect.arrayContaining([ownerA.email, adminA.email, memberA.email]),
     );
@@ -277,8 +277,8 @@ describe('Users e2e (members management)', () => {
       .set('Authorization', `Bearer ${tokenOwnerA}`)
       .set('x-tenant-id', tenantAId);
 
-    expect(list.body).toHaveLength(2);
-    const ids = list.body.map((user: { id: string }) => user.id);
+    expect(list.body.items).toHaveLength(2);
+    const ids = list.body.items.map((user: { id: string }) => user.id);
     expect(ids).toContain(ownerA.id);
     expect(ids).toContain(adminA.id);
     expect(ids).not.toContain(memberA.id);
@@ -307,8 +307,8 @@ describe('Users e2e (members management)', () => {
       .set('Authorization', `Bearer ${tokenOwnerA}`)
       .set('x-tenant-id', tenantAId);
 
-    expect(list.body).toHaveLength(2);
-    const ids = list.body.map((user: { id: string }) => user.id);
+    expect(list.body.items).toHaveLength(2);
+    const ids = list.body.items.map((user: { id: string }) => user.id);
     expect(ids).toContain(ownerA.id);
     expect(ids).toContain(adminA.id);
     expect(ids).not.toContain(memberA.id);
