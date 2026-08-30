@@ -54,7 +54,7 @@
 - [x] **README.md** : Documentation complète du projet (setup, architecture, contribution) — session du 2026-08-30
 - [x] **Monitoring** *(prérequis Phase 1)* : Prometheus metrics + Grafana dashboards — session du 2026-08-25
 - [x] **Migration scripts** *(prérequis Phase 1)* : TypeORM migrations versionnées — session du 2026-08-25
-- [ ] **Performance** : Query optimization, pagination curseur, index review
+- [x] **Performance** : Query optimization, pagination curseur, index review — session du 2026-08-30
 
 ---
 
@@ -90,8 +90,8 @@
 | Controllers | 10 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook, billing, monitoring) |
 | Domain Entities | 6 (Tenant, User, Project, Invoice, Subscription, Workflow) |
 | Files BullMQ | 5 (audit, email, events, billing, n8n + fan-out) |
-| Tests unitaires | 50 suites / 216 tests (API) + 10 suites / 64 tests (web) |
-| Tests e2e | 9 suites / 82 tests |
+| Tests unitaires | 51 suites / 227 tests (API) + 10 suites / 64 tests (web) |
+| Tests e2e | 10 suites / 90 tests |
 | Frontend Pages | 6 (/, /login, /callback, /dashboard, /members, /projects) + `layout.tsx` |
 | API Route Handlers (BFF) | 6 (auth/exchange, auth/refresh, members/[id], members/[id]/invite, projects, projects/[id]) |
 
@@ -122,7 +122,8 @@
 | 2026-08-26 | Analytics improvements : `RolesGuard` + decorator `@Roles()` dans `common/guards/` (defense-in-depth sur `/overview`, owner/admin only), 6 DTOs réponse Swagger (`@ApiProperty` sur chaque champ), 13 tests e2e (métriques, overview RBAC 200/403, activity, trends, auth 401/401, query params bornés). Corrections reviewer : 1 `import type` manquant. 41 suites / 170 tests VERTS. |
 | 2026-08-26 | Intégration n8n : entité `Workflow` (core/domain), ports `WorkflowRepository` + `N8nGateway`, 4 use cases (create/list/trigger/toggle), adaptateur `HttpN8nGateway` + `TypeOrmWorkflowRepository`, `N8nWorkflowProcessor` BullMQ sur file dédiée `QUEUES.N8N` (fan-out depuis le publisher), webhook callback n8n (fail-closed guard, constant-time), RBAC owner/admin + validateur SSRF (`isSafeWebhookUrl`), migration `AddN8nWorkflowsTable`. Reviewer : 1 refus (C1 : DI N8N_GATEWAY hors portée → bootstrap en échec ; M1 : 2 workers sur QUEUES.EVENTS ; M2 : webhook + skip-throttle + fail-open ; M3 : RBAC ; M4 : SSRF ; m1-m8 mineurs) → corrections → APPROUVÉ. Tests : 50 suites / 216 unit + 9 suites / 82 e2e + 64 web VERTS. |
 | 2026-08-30 | README.md restructuré et complété (164 → 355 lignes) : features à jour (facturation, analytics, n8n, monitoring, logging structuré, événements domaine), tableau modules & endpoints, section Contribution nouvelle, feuille de route microservices, dépannage/FAQ. Reviewer : 1 refus (3 stats fausses : 26 use cases vs 21, 10 controllers vs 8, 6 BFF route handlers vs 5) → corrections dans README ET TASKS.md → APPROUVÉ. Stats re-vérifiées par comptage statique (audit reviewer) : domains entities, files BullMQ=5, 17 ports DI, tests 50/216 + 10/64 + 9/82 exacts. Tâche « README.md » marquée [x]. |
+| 2026-08-30 | **Performance** (query optimization, pagination curseur, index review) : types `CursorPage`/`CursorParams` dans core (ports/pagination.ts), pagination **keyset** `(createdAt,id)` sur les listing users/projects/invoices/workflows (contrat `{ items, nextCursor }`), codec curseur centralisé `infra/persistence/typeorm/cursor.ts` (base64url, décode strict → 400), DTOs bornés (limit 1-100, cursor validé) + controllers, migration `1700000000003-AddPerformanceIndexes` (7 index), index Mongoose audit-log (2 composés), correction bug SQL analytics (`created_at` au lieu de `createdAt` sur invoices → trends renvoyaient 0) + fix `fillGaps` (normalisation clé date), Swagger n8n paginé. Reviewer : 1 refus (M1 e2e isolation curseur cross-tenant manquant, M2 curseur malformé → 500 au lieu de 400 + DRY) → corrections → APPROUVÉ. Tester : VERT (10 e2e / 90 tests réels contre les vraies DB, probe HTTP pagination sans doublon/omission, isolation 2 directions) + fix test TRUNCATE tenants dans invoices e2e. Tests : 51 suites / 227 unit + 10/64 web + 10 suites / 90 e2e VERTS. Légende : index à appliquer via `npm run migration:run` (synchronize:false). |
 
 ---
 
-*Mis à jour : 2026-08-30 — README complet, stats corrigées*
+*Mis à jour : 2026-08-30 — Performance terminée (pagination curseur, index, fix analytics)*
