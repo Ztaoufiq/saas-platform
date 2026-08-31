@@ -12,20 +12,33 @@ utilisateurs, données et paramètres, isolés des autres tenants.
   (`owner`, `admin`, `member`).
 - **Authentification** : OAuth2 externe + JWT ; le `tenantId` est embarqué
   dans le JWT et vérifié par `TenantGuard` (logique partagée dans
-  `packages/shared-auth`).
+  `packages/shared-auth`) ; refresh token rotation one-time (opaque, SHA-256).
 - **Audit** : journalisation des actions (documents MongoDB) enregistrées via
   la file Redis (BullMQ).
-- **Événements domaine** : `user.registered` et `project.created` publiés
-  depuis les use cases vers la file `events` (consommation stub, préparation
-  message-driven).
+- **Événements domaine** : `user.registered`, `project.created`,
+  `invoice.created`, `invoice.paid`, `subscription.created` — publiés de
+  façon **durable** via le pattern **Transactional Outbox** (atomicité totale
+  avec l'entité métier, fan-out `events` + `n8n`).
+- **Projects** : CRUD, slug unique par tenant, audit.
+- **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
+  HMAC), événements de facturation.
+- **Analytics** : métriques tenant / overview plateforme (RBAC owner/admin) /
+  activity / trends — SQL + agrégation MongoDB.
+- **n8n** : workflows d'automatisation configurés par tenant (`Workflow`),
+  déclenchés par les événements domaine via la file `n8n`, webhook callback
+  (guard fail-closed, SSRF-safe).
+- **Monitoring** : métriques Prometheus (HTTP, BullMQ, business, health).
 
 ## Contraintes métier
 
 - Un slug de tenant est unique.
 - Un utilisateur appartient à un seul tenant (email unique par tenant).
-- L'isolation inter-tenants est une exigence de sécurité non négociable.
+- Un slug de projet est unique **par tenant**.
+- L'isolation inter-tenants est une exigence de sécurité non négociable
+  (filtrage `tenantId` obligatoire dans tous les repositories).
 
 ## Objectif d'architecture
 
 Démontrer une base solide Clean Architecture + SOLID, prête à accueillir de
-nouveaux domaines (facturation, analytics, etc.) en suivant les mêmes patterns.
+nouveaux domaines en suivant les mêmes patterns (ports `core/`, adaptateurs
+`infra/`, composition roots `modules/`, événements via outbox transactionnel).

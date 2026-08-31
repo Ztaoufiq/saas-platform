@@ -24,18 +24,68 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel
+## État actuel (2026-08-31)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
   tenant, framework-free) et `packages/config` (tsconfig/eslint partagés).
-- API : auth OAuth2 + refresh token rotation (opaque, SHA-256, one-time),
-  tenants, users, projects, audit logs (Mongo), files Redis (BullMQ :
-  `audit`, `email`, `events`), événements domaine (`user.registered`,
-  `project.created`).
-- Email : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
+- **Architecture** : Clean Architecture NestJS — `core/` (domain/application/
+  errors), `infra/` (adaptateurs), `modules/` (composition root), `common/`.
+  `core/` ne dépend jamais de l'infra ; communication inter-modules uniquement
+  via les ports du `core/` (règle ESLint `no-restricted-imports`).
+
+### Domaines & modules livrés
+- **Auth** (`auth`) : OAuth2 Authorization Code + JWT ; **refresh token
+  rotation** (opaque, SHA-256, one-time via Redis) ; logique de validation
+  partagée dans `packages/shared-auth`.
+- **Tenants** (`tenants`) : création, résolution par `id`/`slug` (slug unique).
+- **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
+  remove/invite.
+- **Projects** (`projects`) : CRUD, slug unique par tenant, audit.
+- **Facturation** (`billing`) : entités `Invoice`/`Subscription`, webhook
+  Stripe (`StripeWebhookGuard` HMAC).
+- **Analytics** (`analytics`) : 4 endpoints (tenant metrics, platform overview
+  avec RBAC owner/admin, activity, trends) — SQL + agrégation MongoDB audit.
+- **n8n** (`n8n`) : workflows d'automatisation configurés par tenant,
+  déclenchés par les événements domaine via la file `n8n`, webhook callback
+  (guard fail-closed, SSRF-safe).
+- **Monitoring** (`monitoring`) : métriques Prometheus (`MetricsCollector`).
+
+### Événementiel (outbox transactionnel — pattern clé)
+- 6 files **BullMQ** : `audit`, `email`, `events`, `billing`, `n8n`, `outbox`.
+- **Pattern Transactional Outbox** : les use cases écrivent l'`OutboxEntry`
+  en PostgreSQL EN MÊME TEMPS que l'entité métier (atomicité totale via le
+  port `TransactionManager` + propagation du manager ambiant). Un relay
+  (`OutboxRelayProcessor` sur queue `outbox`, `FOR UPDATE SKIP LOCKED`,
+  dead-letter à `maxAttempts`) fan-out vers `events` + `n8n`.
+- Événements domaine (`core/domain/domain-event.ts`) : `user.registered`,
+  `project.created`, `invoice.created`, `invoice.paid`, `subscription.created`.
+- L'audit (BullMQ) et les effets de bord asynchrones restent HORS transaction.
+
+### Persistance & infra
+- **PostgreSQL** (TypeORM, `synchronize:false`, migrations versionnées +
+  index performance) : tenants, users, projects, invoices, subscriptions,
+  workflows, **outbox**.
+- **MongoDB/DocumentDB** (Mongoose) : audit logs.
+- **Redis** : cache (cache-manager + Keyv), files BullMQ, refresh tokens,
+  échange one-time OAuth2.
+- **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
   config SMTP optionnelle (`SMTP_HOST`).
-- Frontières de modules appliquées par ESLint : aucun import direct entre
-  `src/modules/*`, communication uniquement via les ports du `core/`.
-- Web : pages login, callback OAuth2, dashboard, members, projects.
-- Tests : 28 suites API (Jest, 108 tests) + 10 suites Web (Vitest, 64 tests).
+- **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
+  `THROTTLE_ENABLED`, `TRUST_PROXY`).
+- **Logging structuré** : Pino + correlation IDs (`x-correlation-id`), PII
+  masking.
+- **Validation** : DTOs class-validator (whitelist), `ValidationPipe` global,
+  filtrage multi-tenant dans tous les repositories.
+
+### Frontend (`apps/web`)
+- Next.js 15 App Router, React 19, TypeScript strict.
+- Pages : login, OAuth callback, dashboard, members, projects.
+- Cookie `access_token` (httpOnly) + `tenant_id` → header `x-tenant-id`.
+- BFF : route handlers `apps/web/src/app/api/*`.
+
+### Tests
+- **API** : 55 suites / 251 tests (Jest). **E2E** : 10 suites / 90 tests
+  (supertest, nécessite DB). **Web** : 10 suites / 64 tests (Vitest).
+- e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
+  en réel quand DB dispo.

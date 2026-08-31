@@ -86,7 +86,7 @@
 | Composant | Nombre |
 |-----------|--------|
 | Use Cases | 26 |
-| Ports (interfaces) | 19 ports DI — cf. `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`, `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `METRICS_COLLECTOR`, `OUTBOX_REPOSITORY`, `TRANSACTION_MANAGER` |
+| Ports (interfaces) | 21 ports DI — cf. `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`, `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `METRICS_COLLECTOR`, `OUTBOX_REPOSITORY`, `TRANSACTION_MANAGER`, `PAYMENT_GATEWAY` |
 | Controllers | 10 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook, billing, monitoring) |
 | Domain Entities | 7 (Tenant, User, Project, Invoice, Subscription, Workflow, OutboxEntry) |
 | Files BullMQ | 6 (audit, email, events, billing, n8n, outbox + fan-out) |

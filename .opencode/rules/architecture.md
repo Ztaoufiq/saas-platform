@@ -21,7 +21,9 @@ common/              # filtres, guards, decorators transverses
 2. Les use cases dépendent de **ports** (interfaces) référencés par symboles :
    `TENANT_REPOSITORY`, `USER_REPOSITORY`, `PROJECT_REPOSITORY`,
    `AUDIT_GATEWAY`, `EMAIL_QUEUE`, `EMAIL_SENDER`, `DOMAIN_EVENT_PUBLISHER`,
-   etc.
+   `OUTBOX_REPOSITORY`, `TRANSACTION_MANAGER`, `ANALYTICS_SERVICE`,
+   `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `PAYMENT_GATEWAY`,
+   `METRICS_COLLECTOR`, etc.
 3. Les adaptateurs `infra/` implémentent les ports et sont enregistrés comme
    providers Nest (`{ provide: SYMBOL, useClass: ... }`).
 4. Les modules Nest = **composition root** uniquement (câblage), pas de logique
@@ -49,17 +51,36 @@ common/              # filtres, guards, decorators transverses
     traduites en HTTP par les adaptateurs de l'API (`jwt.strategy`,
     `TenantGuard`), messages inchangés.
 
-## Événements domaine
+## Événements domaine — Transactional Outbox
 
 - Port `DomainEventPublisher` (`core/application/ports/domain-event-publisher.ts`)
-  + catalogue typé `DOMAIN_EVENT_TYPES`.
-- Publication depuis les use cases vers la file BullMQ `events`
-  (`QUEUES.EVENTS`) ; processor stub qui journalise type/tenantId/occurredAt
-  sans exposer le payload.
+  + catalogue typé `DOMAIN_EVENT_TYPES` (défini dans `core/domain/domain-event.ts`).
 - Chaque événement porte obligatoirement un `tenantId` et un payload minimal
   non sensible.
-- Sémantique actuelle : publication après persistance réussie (best-effort,
-  pas encore de pattern outbox).
+
+### Atomicité (écriture)
+- Les use cases qui persistent + publient passent par le port
+  `TransactionManager` (`core/application/ports/transaction-manager.ts`,
+  `TRANSACTION_MANAGER` symbol) : entité métier ET `OutboxEntry` dans le même
+  `runInTransaction` → commitées ou rollbackées ensemble.
+- Implémentation `infra/` : `TypeOrmTransactionManager` + `TransactionContextStorage`
+  (AsyncLocalStorage). Les repositories TypeORM résolvent l'`EntityManager`
+  ambiant via `getActiveManager()` SANS changer leurs signatures de ports.
+- L'`auditGateway.emit` (BullMQ) et les effets de bord asynchrones restent
+  **hors** transaction (ne jamais bloquer la transaction sur une file Redis).
+
+### Livraison (at-least-once)
+- `OutboxRelayProcessor` (queue `outbox`) lit les `pending` avec
+  `FOR UPDATE SKIP LOCKED` et fan-out vers `events` + `n8n` ; dead-letter à
+  `maxAttempts`. Le mark `PROCESSED` dépend de la file canonique `events`.
+
+### Consumers
+- File `events` : consommateurs des événements (logique partagée par les
+  services métiers).
+- File `n8n` : déclenche les workflows d'automatisation du tenant
+  (`N8nWorkflowProcessor`).
+- Files `audit` et `email` : publication asynchrone (audit Mongo / envoi SMTP)
+  — hors transaction, best-effort.
 
 ## SOLID
 

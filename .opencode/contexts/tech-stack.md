@@ -22,19 +22,43 @@
 - **NestJS 11**, TypeScript, Swagger.
 - **Clean Architecture** : `core/` (domain + application + errors),
   `infra/` (adaptateurs), `modules/` (composition root), `common/`.
-- **PostgreSQL** via TypeORM (tenants, users).
+- **PostgreSQL** via TypeORM (tenants, users, projects, invoices,
+  subscriptions, workflows, outbox).
 - **MongoDB/DocumentDB** via Mongoose (audit logs).
 - **Redis** : cache (`@nestjs/cache-manager` + Keyv/`@keyv/redis`) et files
-  (BullMQ : `audit`, `email`, `events`).
-- **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`) ; logique de
-  validation partagée dans `packages/shared-auth`.
+  (BullMQ : `audit`, `email`, `events`, `billing`, `n8n`, `outbox`).
+- **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`) ; refresh token
+  rotation (opaque, SHA-256, one-time) ; logique de validation partagée dans
+  `packages/shared-auth`.
 - **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
   config SMTP optionnelle (`SMTP_HOST`).
-- **Événements domaine** : port `DomainEventPublisher` + file `events`
-  (`user.registered`, `project.created`).
+- **Outbox transactionnel** : `OutboxEntry` PostgreSQL + `OutboxRelayProcessor`
+  (queue `outbox`, `FOR UPDATE SKIP LOCKED`, dead-letter) → fan-out `events` +
+  `n8n`. Atomicité entité + outbox via le port `TransactionManager`
+  (AsyncLocalStorage, repos TypeORM résolvent l'`EntityManager` ambiant).
+- **Événements domaine** : `core/domain/domain-event.ts` — `user.registered`,
+  `project.created`, `invoice.created`, `invoice.paid`, `subscription.created`.
+- **Analytics** : port `AnalyticsService` + adapter SQL + agrégation MongoDB,
+  RBAC owner/admin sur `/overview`.
+- **n8n** : entité `Workflow` + processor BullMQ (queue `n8n`) + webhook
+  (guard fail-closed, SSRF-safe).
+- **Monitoring** : `MetricsCollector` + Prometheus (BULLMQ, HTTP, business,
+  health).
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
   `THROTTLE_ENABLED`, `TRUST_PROXY` pour les proxies).
+- **Logging structuré** : Pino + correlation IDs (`x-correlation-id`), PII
+  masking.
 - Préfixe API : `/api/v1` ; Swagger sur `/api/docs`.
+
+## Persistance & concepts clés
+
+- **Migrations TypeORM versionnées** (`synchronize: false`) : initial, billing,
+  n8n workflows, outbox, index performance — exécutables via
+  `npm run migration:run`.
+- **Pagination curseur** (keyset `(createdAt,id)`) sur users/projects/invoices/
+  workflows via `core/application/ports/pagination.ts` + codec base64url.
+- **Multi-tenant** : `tenantId` propagé (JWT, header `x-tenant-id`,
+  `TenantGuard`, filtrage `where: { id, tenantId }` dans tous les repos).
 
 ## Infra (production)
 

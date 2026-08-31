@@ -10,8 +10,14 @@
                                  │              │               │
                           PostgreSQL       MongoDB/           Redis
                           (TypeORM)       DocumentDB         (cache + BullMQ)
-                                          (Mongoose)
+                          (Mongoose)
 ```
+
+- **Frontend** : Next.js 15 App Router, React 19, BFF via route handlers.
+- **Backend** : NestJS 11 en Clean Architecture (monolithe modulaire).
+- **Persistance** : PostgreSQL (relationnel), MongoDB (audit/agrégations),
+  Redis (cache + files BullMQ).
+- **Automations** : n8n self-hosté (EKS) déclenché par les événements domaine.
 
 ## Couches (backend)
 
@@ -31,14 +37,15 @@
   `assertTenantAccess` du package partagé `@saas/shared-auth` (100 %
   framework-free, réutilisable par de futurs services) ; la validation des
   claims JWT passe par `validateAccessTokenPayload` du même package.
+- RBAC : `RolesGuard` + `@Roles()` (owner/admin/member) en defense-in-depth.
 - Données : chaque repository filtre par `tenantId` (ex. `findById` →
   `where: { id, tenantId }`).
 
 ## Frontières de modules
 
-- Les dossiers de `src/modules/*` (auth, tenants, users, projects, health)
-  sont des **composition roots indépendants** : aucun import direct entre
-  eux.
+- Les dossiers de `src/modules/*` (auth, tenants, users, projects, health,
+  billing, analytics, n8n, monitoring) sont des **composition roots
+  indépendants** : aucun import direct entre eux.
 - Toute communication inter-modules passe par les ports et use cases exposés
   dans `core/application`.
 - Règle appliquée automatiquement par ESLint (`no-restricted-imports`,
@@ -52,20 +59,47 @@
 3. `AuthService` échange le code, récupère le profil, upsert tenant + user.
 4. JWT émis ; redirect vers `http://<web>/callback?token=...&tenantId=...`.
 5. `apps/web` pose les cookies `access_token` + `tenant_id`.
+6. **Refresh token rotation** : opaque, hashé SHA-256, one-time via Redis.
 
-## Événementiel
+## Événementiel — Transactional Outbox (pattern clé)
 
-- Files BullMQ sur Redis : `audit`, `email`, `events`.
-- **Événements domaine** : les use cases publient via le port
-  `DomainEventPublisher` (`core/application/ports/domain-event-publisher.ts`,
-  catalogue `DOMAIN_EVENT_TYPES`) vers la file `events` ; un processor stub
-  journalise type/tenantId/occurredAt sans exposer le payload.
-- Événements actuels : `user.registered` (création réelle uniquement),
-  `project.created` (après succès de la création).
-- Chaque événement porte un `tenantId` et un payload minimal non sensible ;
-  publication après persistance réussie (best-effort, pas encore d'outbox).
-- Files `audit` et `email` : publication depuis les modules métier,
-  consommation dans `infra/queue/`.
+- 6 files BullMQ sur Redis : `audit`, `email`, `events`, `billing`, `n8n`,
+  `outbox`.
+
+### Écriture (atomicité totale)
+- Les use cases écrivent l'`OutboxEntry` en PostgreSQL **en même temps** que
+  l'entité métier, via le port `TransactionManager` (`runInTransaction`).
+- Implémentation : `TypeOrmTransactionManager` + `TransactionContextStorage`
+  (AsyncLocalStorage) propageant l'`EntityManager` ambiant → les repositories
+  résolvent le manager sans changer leurs signatures de ports.
+- **Entité + outbox commitées ou rollbackées ensemble** (plus aucune fenêtre
+  de perte d'événement). Exemples : `register-user`, `create-project`,
+  `create-invoice`, `handle-stripe-webhook`.
+- L'`auditGateway.emit` (BullMQ) et les effets de bord asynchrones restent
+  **hors** transaction.
+
+### Livraison (at-least-once)
+- `OutboxRelayProcessor` (queue `outbox`) : `findPending()` avec
+  `FOR UPDATE SKIP LOCKED` (concurrence multi-instance), `markProcessed` /
+  `markRetry` + dead-letter à `maxAttempts`.
+- Fan-out `BullMqEventFanout` → `events` (file canonique) + `n8n`. L'entrée
+  est marquée `PROCESSED` dès que la file canonique `events` a reçu
+  l'événement ; n8n reste best-effort.
+
+### Événements domaine
+- Catalogue typé `DOMAIN_EVENT_TYPES` (`core/domain/domain-event.ts`) :
+  `user.registered`, `project.created`, `invoice.created`, `invoice.paid`,
+  `subscription.created`.
+- Chaque événement porte un `tenantId` et un payload minimal non sensible.
+
+## n8n (workflow automation)
+
+- Entité `Workflow` (par tenant) + port `N8nGateway` + `HttpN8nGateway`.
+- `N8nWorkflowProcessor` (queue `n8n`) : pour chaque événement, déclenche les
+  workflows **actifs** du tenant pour ce type d'événement, avec en-têtes
+  `X-Tenant-Id` / `X-Event-Type` (+ secret webhook optionnel).
+- Poste d'entrée de secours : webhook callback `POST /n8n/webhook` avec guard
+  fail-closed (HMAC constant-time) + validateur SSRF (`isSafeWebhookUrl`).
 
 ## Déploiement (production)
 

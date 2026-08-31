@@ -236,14 +236,17 @@ curl -H "Authorization: Bearer $JWT_TENANT_A" \
 | **Skills** | Compétences disponibles | 3 |
 | **Règles** | Fichiers auto-injectés | 3 |
 | **Workflows** | Pipelines documentés | 2 |
-| **Tests** | Scénarios documentés | 9 |
-| **Code** | Use cases implémentés | 13 |
-| **Code** | Ports (interfaces) | 8 |
-| **Code** | Tests unitaires | 40+ |
-| **Code** | Tests e2e | 28+ |
+| **Tests** | Scénarios documentés | 13 |
+| **Code** | Use cases implémentés | 26 |
+| **Code** | Ports (interfaces) | 21 |
+| **Code** | Files BullMQ | 6 |
+| **Code** | Domain entities | 7 (+ événements domaine) |
+| **Code** | Tests unitaires (API) | 251 (55 suites) |
+| **Code** | Tests e2e (API) | 90 (10 suites) |
+| **Code** | Tests web (Vitest) | 64 (10 suites) |
 | **Config** | Fichiers OpenCode | 28 |
-| **Frontend** | Pages Next.js | 7 |
-| **API** | Endpoints | 15+ |
+| **Frontend** | Pages Next.js | 6 |
+| **API** | Controllers | 10 |
 
 ---
 

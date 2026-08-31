@@ -39,21 +39,30 @@ cd apps/web && npm test
 │   ├── api/                          # Backend NestJS
 │   │   └── src/
 │   │       ├── core/                 # DOMAINE (aucune dépendance framework)
-│   │       │   ├── domain/           #   Entités, value objects
+│   │       │   ├── domain/           #   Entités (Tenant, User, Project, Invoice, Subscription, Workflow, OutboxEntry) + domain-event.ts
 │   │       │   ├── application/      #   Use cases + ports (interfaces)
 │   │       │   │   ├── use-cases/    #     Un use case = une responsabilité
-│   │       │   │   └── ports/        #     Interfaces (USER_REPOSITORY, etc.)
+│   │       │   │   └── ports/        #     Interfaces (USER_REPOSITORY, TRANSACTION_MANAGER, etc.)
 │   │       │   └── errors/           #   DomainError, NotFoundError, etc.
 │   │       ├── infra/                # ADAPTATEURS (dépendances framework)
-│   │       │   ├── persistence/      #   TypeORM (PostgreSQL), Mongoose (MongoDB)
+│   │       │   ├── persistence/      #   TypeORM (PostgreSQL), Mongoose (MongoDB), transaction
+│   │       │   ├── outbox/           #   OutboxRelayProcessor (fan-out events + n8n)
 │   │       │   ├── cache/            #   Redis, OAuth exchange, refresh tokens
-│   │       │   ├── queue/            #   BullMQ (audit, email, events)
-│   │       │   └── auth/             #   JWT strategy, OAuth2 client
+│   │       │   ├── queue/            #   BullMQ (audit, email, events, billing, n8n, outbox)
+│   │       │   ├── auth/             #   JWT strategy, OAuth2 client
+│   │       │   ├── n8n/              #   HttpN8nGateway + webhook guard (SSRF-safe)
+│   │       │   ├── payment/          #   Stripe adapter
+│   │       │   └── email/            #   SmtpEmailSender + LoggerEmailSender
 │   │       ├── modules/              # COMPOSITION ROOT (câblage NestJS)
 │   │       │   ├── auth/             #   Controller + Module + DTOs
-│   │       │   ├── users/
 │   │       │   ├── tenants/
-│   │       │   └── projects/
+│   │       │   ├── users/
+│   │       │   ├── projects/
+│   │       │   ├── billing/          #   Invoices, Subscriptions, webhook Stripe
+│   │       │   ├── analytics/        #   tenant/overview/activity/trends
+│   │       │   ├── n8n/              #   Workflows + webhook callback
+│   │       │   ├── monitoring/       #   Métriques Prometheus
+│   │       │   └── health/
 │   │       ├── common/               # Transversal (guards, filters, decorators)
 │   │       └── config/               # Configuration + validation env
 │   │
@@ -67,8 +76,8 @@ cd apps/web && npm test
 │           └── lib/                  # Utilities (api, auth, members, projects)
 │
 ├── packages/
-│   ├── shared/                       # @saas/shared (constantes, types)
-│   ├── shared-auth/                  # @saas/shared-auth (JWT validation, 100% framework-free)
+│   ├── shared/                       # @saas/shared (constantes, types, QUEUES)
+│   ├── shared-auth/                  # @saas/shared-auth (JWT validation, isolation tenant, 100% framework-free)
 │   └── config/                       # @saas/config (tsconfig, eslint partagés)
 │
 ├── infra/                            # Terraform + Helm
@@ -79,6 +88,7 @@ cd apps/web && npm test
     ├── context.md                    # Contexte global
     ├── rules/                        # Règles (architecture, coding, security, conventions)
     ├── contexts/                     # Contextes détaillés (project, tech-stack)
+    ├── docs/                         # Documentation (architecture)
     ├── harness.md                    # Validation
     └── TASKS.md                      # Suivi des tâches
 ```
@@ -143,6 +153,12 @@ cd apps/web && npm test
 | `THROTTLE_TTL_SECONDS` | `60` | Fenêtre rate limit |
 | `THROTTLE_LIMIT` | `100` | Max requêtes/fenêtre |
 | `TRUST_PROXY` | *(non défini)* | Proxy Express |
+| `STRIPE_WEBHOOK_SECRET` | *(vide)* | HMAC webhook Stripe |
+| `N8N_BASE_URL` | *(vide)* | Base URL n8n (self-hosted) |
+| `N8N_WEBHOOK_SECRET` | *(vide)* | Secret webhook n8n |
+| `OUTBOX_BATCH_SIZE` | `50` | Taille batch relay outbox |
+| `OUTBOX_POLL_INTERVAL_MS` | `5000` | Intervalle poll relay |
+| `OUTBOX_MAX_ATTEMPTS` | `5` | Max tentatives avant dead-letter |
 
 ---
 
@@ -173,11 +189,17 @@ cd apps/web && npm test
 | Fichier | Rôle |
 |---------|------|
 | `apps/api/src/app.module.ts` | Root module NestJS (imports tous les modules) |
-| `apps/api/src/config/configuration.ts` | Toutes les configs (database, redis, jwt, oauth, email, throttle) |
+| `apps/api/src/config/configuration.ts` | Toutes les configs (database, redis, jwt, oauth, email, throttle, outbox) |
 | `apps/api/src/config/env.validation.ts` | Validation des variables d'environnement |
 | `apps/api/src/common/filters/http-exception.filter.ts` | Traduit DomainError → HTTP |
 | `apps/api/src/infra/queue/queue.module.ts` | Câblage BullMQ + EmailSender |
+| `apps/api/src/core/application/ports/transaction-manager.ts` | Port `TransactionManager` (atomicité outbox) |
+| `apps/api/src/infra/persistence/typeorm/transaction-context.ts` | `TransactionContextStorage` (AsyncLocalStorage / manager ambiant) |
+| `apps/api/src/infra/outbox/outbox-relay.processor.ts` | Relay outbox (queue `outbox`, `FOR UPDATE SKIP LOCKED`, fan-out) |
+| `apps/api/src/core/domain/domain-event.ts` | Catalogue `DOMAIN_EVENT_TYPES` (5 événements) |
+| `apps/api/src/core/domain/outbox-entry.entity.ts` | Entité `OutboxEntry` (PostgreSQL) |
 | `apps/web/src/lib/api.ts` | Client API (apiFetch, ApiError, fetchCurrentUser) |
 | `apps/web/src/lib/auth.ts` | Noms des cookies |
+| `.opencode/context.md`, `.opencode/contexts/*.md`, `.opencode/docs/architecture.md` | Vue d'ensemble de l'architecture (à lire en début de session) |
 | `.opencode/TASKS.md` | Suivi des tâches |
 | `AGENTS.md` | Règles de collaboration agents |
