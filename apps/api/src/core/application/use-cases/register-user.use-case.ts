@@ -5,6 +5,7 @@ import {
   type DomainEventPublisher,
 } from '../ports/domain-event-publisher';
 import type { TenantRepository } from '../ports/tenant.repository';
+import type { TransactionManager } from '../ports/transaction-manager';
 import type { UserRepository } from '../ports/user.repository';
 
 export class RegisterUserUseCase {
@@ -12,6 +13,7 @@ export class RegisterUserUseCase {
     private readonly userRepository: UserRepository,
     private readonly tenantRepository: TenantRepository,
     private readonly domainEventPublisher: DomainEventPublisher,
+    private readonly transactionManager: TransactionManager,
   ) {}
 
   async execute(input: {
@@ -38,20 +40,22 @@ export class RegisterUserUseCase {
       tenantId: input.tenantId,
     });
 
-    const user = await this.userRepository.create({
-      tenantId: input.tenantId,
-      email: input.email,
-      displayName: input.displayName,
-      role: count === 0 ? UserRole.Owner : UserRole.Member,
-    });
+    return this.transactionManager.runInTransaction(async () => {
+      const user = await this.userRepository.create({
+        tenantId: input.tenantId,
+        email: input.email,
+        displayName: input.displayName,
+        role: count === 0 ? UserRole.Owner : UserRole.Member,
+      });
 
-    await this.domainEventPublisher.publish({
-      type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
-      tenantId: input.tenantId,
-      occurredAt: new Date().toISOString(),
-      payload: { userId: user.id, email: user.email, role: user.role },
-    });
+      await this.domainEventPublisher.publish({
+        type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
+        tenantId: input.tenantId,
+        occurredAt: new Date().toISOString(),
+        payload: { userId: user.id, email: user.email, role: user.role },
+      });
 
-    return user;
+      return user;
+    });
   }
 }

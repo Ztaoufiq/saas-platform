@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { OutboxRepository } from '../../../core/application/ports/outbox.repository';
@@ -7,19 +7,28 @@ import {
   OutboxStatus,
 } from '../../../core/domain/outbox-entry.entity';
 import { OutboxEntity } from './outbox.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 @Injectable()
 export class TypeOrmOutboxRepository implements OutboxRepository {
   constructor(
     @InjectRepository(OutboxEntity)
     private readonly repo: Repository<OutboxEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
+
+  private manager(): Repository<OutboxEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(OutboxEntity) : this.repo;
+  }
 
   async save(entries: OutboxEntry[]): Promise<void> {
     if (entries.length === 0) {
       return;
     }
-    await this.repo.save(entries.map((entry) => this.toEntity(entry)));
+    const manager = this.manager();
+    await manager.save(entries.map((entry) => this.toEntity(entry)));
   }
 
   /**
@@ -33,7 +42,8 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
    * excluded.
    */
   async findPending(limit: number, maxAttempts: number): Promise<OutboxEntry[]> {
-    const rows = await this.repo
+    const manager = this.manager();
+    const rows = await manager
       .createQueryBuilder('outbox')
       .where('outbox.status = :status', { status: OutboxStatus.Pending })
       .andWhere('outbox.attempts < :maxAttempts', { maxAttempts })
@@ -46,7 +56,7 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
   }
 
   async markProcessed(id: string, tenantId: string): Promise<void> {
-    await this.repo.update(
+    await this.manager().update(
       { id, tenantId },
       {
         status: OutboxStatus.Processed,
@@ -62,11 +72,12 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
     error: string,
     maxAttempts: number,
   ): Promise<void> {
-    const existing = await this.repo.findOne({ where: { id, tenantId } });
+    const manager = this.manager();
+    const existing = await manager.findOne({ where: { id, tenantId } });
     const attempts = existing ? existing.attempts + 1 : 1;
     const deadLettered = attempts >= maxAttempts;
 
-    await this.repo.update(
+    await manager.update(
       { id, tenantId },
       {
         status: deadLettered ? OutboxStatus.Failed : OutboxStatus.Pending,

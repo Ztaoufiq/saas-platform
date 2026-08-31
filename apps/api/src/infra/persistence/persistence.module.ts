@@ -8,6 +8,7 @@ import { OUTBOX_REPOSITORY } from '../../core/application/ports/outbox.repositor
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
+import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
 import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import { WORKFLOW_REPOSITORY } from '../../core/application/ports/workflow.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
@@ -22,6 +23,8 @@ import { SubscriptionEntity } from './typeorm/subscription.entity';
 import { TypeOrmSubscriptionRepository } from './typeorm/subscription.repository';
 import { TenantEntity } from './typeorm/tenant.entity';
 import { TypeOrmTenantRepository } from './typeorm/tenant.repository';
+import { TransactionContextStorage } from './typeorm/transaction-context';
+import { TypeOrmTransactionManager } from './typeorm/transaction-manager';
 import { UserEntity } from './typeorm/user.entity';
 import { TypeOrmUserRepository } from './typeorm/user.repository';
 import { WorkflowEntity } from './typeorm/workflow.entity';
@@ -77,6 +80,8 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     ]),
   ],
   providers: [
+    TransactionContextStorage,
+    { provide: TRANSACTION_MANAGER, useClass: TypeOrmTransactionManager },
     { provide: TENANT_REPOSITORY, useClass: TypeOrmTenantRepository },
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
     { provide: PROJECT_REPOSITORY, useClass: TypeOrmProjectRepository },
@@ -90,6 +95,8 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     { provide: WORKFLOW_REPOSITORY, useClass: TypeOrmWorkflowRepository },
   ],
   exports: [
+    TRANSACTION_MANAGER,
+    TransactionContextStorage,
     TENANT_REPOSITORY,
     USER_REPOSITORY,
     PROJECT_REPOSITORY,

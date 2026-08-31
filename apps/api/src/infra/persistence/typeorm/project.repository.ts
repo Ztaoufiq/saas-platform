@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -18,17 +18,25 @@ import { Project } from '../../../core/domain/project.entity';
 import { ConflictError, NotFoundError } from '../../../core/errors/domain-error';
 import { decodeCursor, encodeCursor } from './cursor';
 import { ProjectEntity } from './project.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 @Injectable()
 export class TypeOrmProjectRepository implements ProjectRepository {
   constructor(
     @InjectRepository(ProjectEntity)
     private readonly repo: Repository<ProjectEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
+
+  private manager(): Repository<ProjectEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(ProjectEntity) : this.repo;
+  }
 
   async findById(params: FindProjectParams): Promise<Project | null> {
     try {
-      const row = await this.repo.findOne({
+      const row = await this.manager().findOne({
         where: { id: params.id, tenantId: params.tenantId },
       });
       return row ? this.toDomain(row) : null;
@@ -39,7 +47,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
 
   async findBySlug(params: FindProjectBySlugParams): Promise<Project | null> {
     try {
-      const row = await this.repo.findOne({
+      const row = await this.manager().findOne({
         where: { slug: params.slug, tenantId: params.tenantId },
       });
       return row ? this.toDomain(row) : null;
@@ -50,7 +58,8 @@ export class TypeOrmProjectRepository implements ProjectRepository {
 
   async list(params: CursorParams): Promise<CursorPage<Project>> {
     try {
-      const qb = this.repo
+      const manager = this.manager();
+      const qb = manager
         .createQueryBuilder('project')
         .where('project.tenantId = :tenantId', { tenantId: params.tenantId })
         .orderBy('project.createdAt', 'ASC')
@@ -89,8 +98,9 @@ export class TypeOrmProjectRepository implements ProjectRepository {
 
   async create(params: CreateProjectParams): Promise<Project> {
     try {
-      const row = await this.repo.save(
-        this.repo.create({
+      const manager = this.manager();
+      const row = await manager.save(
+        manager.create({
           id: randomUUID(),
           tenantId: params.tenantId,
           name: params.name,
@@ -106,7 +116,8 @@ export class TypeOrmProjectRepository implements ProjectRepository {
 
   async update(params: UpdateProjectParams): Promise<Project> {
     try {
-      await this.repo.update(
+      const manager = this.manager();
+      await manager.update(
         { id: params.id, tenantId: params.tenantId },
         {
           name: params.name,
@@ -115,7 +126,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
         },
       );
 
-      const row = await this.repo.findOne({
+      const row = await manager.findOne({
         where: { id: params.id, tenantId: params.tenantId },
       });
       if (!row) {
@@ -128,7 +139,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
   }
 
   async delete(params: DeleteProjectParams): Promise<void> {
-    await this.repo.delete({ id: params.id, tenantId: params.tenantId });
+    await this.manager().delete({ id: params.id, tenantId: params.tenantId });
   }
 
   private mapPersistenceError(error: unknown, slug: string): Error {

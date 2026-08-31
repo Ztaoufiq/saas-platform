@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
@@ -9,27 +9,36 @@ import {
 } from '../../../core/application/ports/tenant.repository';
 import { Tenant } from '../../../core/domain/tenant.entity';
 import { TenantEntity } from './tenant.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 @Injectable()
 export class TypeOrmTenantRepository implements TenantRepository {
   constructor(
     @InjectRepository(TenantEntity)
     private readonly repo: Repository<TenantEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
 
+  private manager(): Repository<TenantEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(TenantEntity) : this.repo;
+  }
+
   async findById(params: FindTenantParams): Promise<Tenant | null> {
-    const row = await this.repo.findOne({ where: { id: params.tenantId } });
+    const row = await this.manager().findOne({ where: { id: params.tenantId } });
     return row ? this.toDomain(row) : null;
   }
 
   async findBySlug(slug: string): Promise<Tenant | null> {
-    const row = await this.repo.findOne({ where: { slug } });
+    const row = await this.manager().findOne({ where: { slug } });
     return row ? this.toDomain(row) : null;
   }
 
   async create(params: CreateTenantParams): Promise<Tenant> {
-    const row = await this.repo.save(
-      this.repo.create({ id: randomUUID(), ...params }),
+    const manager = this.manager();
+    const row = await manager.save(
+      manager.create({ id: randomUUID(), ...params }),
     );
     return this.toDomain(row);
   }

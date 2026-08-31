@@ -9,6 +9,7 @@ import { InvoiceRepository } from '../../../core/application/ports/invoice.repos
 import { LoggerPort } from '../../../core/application/ports/logger.port';
 import { PaymentGateway } from '../../../core/application/ports/payment-gateway';
 import { SubscriptionRepository } from '../../../core/application/ports/subscription.repository';
+import type { TransactionManager } from '../../../core/application/ports/transaction-manager';
 import { HandleStripeWebhookUseCase } from './handle-stripe-webhook.use-case';
 
 describe('HandleStripeWebhookUseCase', () => {
@@ -43,12 +44,17 @@ describe('HandleStripeWebhookUseCase', () => {
     error: jest.fn(),
   };
 
+  const transactionManager: TransactionManager = {
+    runInTransaction: jest.fn((fn) => fn({})),
+  };
+
   const useCase = new HandleStripeWebhookUseCase(
     paymentGateway,
     invoiceRepository,
     subscriptionRepository,
     domainEventPublisher,
     logger,
+    transactionManager,
   );
 
   beforeEach(() => {

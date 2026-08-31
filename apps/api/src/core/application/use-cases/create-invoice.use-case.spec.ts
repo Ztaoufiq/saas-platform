@@ -2,6 +2,7 @@ import { Invoice, InvoiceStatus } from '../../../core/domain/invoice.entity';
 import { AuditGateway } from '../../../core/application/ports/audit-gateway';
 import { DomainEventPublisher } from '../../../core/application/ports/domain-event-publisher';
 import { InvoiceRepository } from '../../../core/application/ports/invoice.repository';
+import type { TransactionManager } from '../../../core/application/ports/transaction-manager';
 import { CreateInvoiceUseCase } from './create-invoice.use-case';
 
 describe('CreateInvoiceUseCase', () => {
@@ -21,10 +22,15 @@ describe('CreateInvoiceUseCase', () => {
     publish: jest.fn(),
   };
 
+  const transactionManager: TransactionManager = {
+    runInTransaction: jest.fn((fn) => fn({})),
+  };
+
   const useCase = new CreateInvoiceUseCase(
     invoiceRepository,
     auditGateway,
     domainEventPublisher,
+    transactionManager,
   );
 
   beforeEach(() => {
@@ -52,6 +58,7 @@ describe('CreateInvoiceUseCase', () => {
 
     expect(result.id).toBe('inv-1');
     expect(result.amountCents).toBe(2999);
+    expect(transactionManager.runInTransaction).toHaveBeenCalledTimes(1);
     expect(invoiceRepository.create).toHaveBeenCalledWith({
       tenantId: 'tenant-1',
       amountCents: 2999,
@@ -91,5 +98,21 @@ describe('CreateInvoiceUseCase', () => {
     expect(invoiceRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ currency: 'usd' }),
     );
+  });
+
+  it('re-throws when repository.create fails and never publishes the event', async () => {
+    const boom = new Error('db down');
+    (invoiceRepository.create as jest.Mock).mockRejectedValue(boom);
+
+    await expect(
+      useCase.execute({
+        tenantId: 'tenant-1',
+        actorId: 'user-1',
+        amountCents: 1000,
+      }),
+    ).rejects.toBe(boom);
+
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
+    expect(auditGateway.emit).not.toHaveBeenCalled();
   });
 });

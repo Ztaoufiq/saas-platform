@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -16,6 +16,7 @@ import type {
 } from '../../../core/application/ports/pagination';
 import { Workflow } from '../../../core/domain/workflow.entity';
 import { decodeCursor, encodeCursor } from './cursor';
+import { TransactionContextStorage } from './transaction-context';
 import { WorkflowEntity } from './workflow.entity';
 
 @Injectable()
@@ -23,11 +24,18 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
   constructor(
     @InjectRepository(WorkflowEntity)
     private readonly repo: Repository<WorkflowEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
+
+  private manager(): Repository<WorkflowEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(WorkflowEntity) : this.repo;
+  }
 
   async findById(params: FindWorkflowParams): Promise<Workflow | null> {
     try {
-      const row = await this.repo.findOne({
+      const row = await this.manager().findOne({
         where: { id: params.id, tenantId: params.tenantId },
       });
       return row ? this.toDomain(row) : null;
@@ -38,7 +46,8 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
 
   async list(params: CursorParams): Promise<CursorPage<Workflow>> {
     try {
-      const qb = this.repo
+      const manager = this.manager();
+      const qb = manager
         .createQueryBuilder('workflow')
         .where('workflow.tenantId = :tenantId', { tenantId: params.tenantId })
         .orderBy('workflow.createdAt', 'ASC')
@@ -77,8 +86,9 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
 
   async create(params: CreateWorkflowParams): Promise<Workflow> {
     try {
-      const row = await this.repo.save(
-        this.repo.create({
+      const manager = this.manager();
+      const row = await manager.save(
+        manager.create({
           id: randomUUID(),
           tenantId: params.tenantId,
           name: params.name,
@@ -96,19 +106,20 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
 
   async toggleActive(params: ToggleWorkflowParams): Promise<Workflow> {
     try {
-      const existing = await this.repo.findOne({
+      const manager = this.manager();
+      const existing = await manager.findOne({
         where: { id: params.id, tenantId: params.tenantId },
       });
       if (!existing) {
         throw new N8nWorkflowNotFoundError(params.id);
       }
 
-      await this.repo.update(
+      await manager.update(
         { id: params.id, tenantId: params.tenantId },
         { isActive: !existing.isActive },
       );
 
-      const updated = await this.repo.findOne({
+      const updated = await manager.findOne({
         where: { id: params.id, tenantId: params.tenantId },
       });
       if (!updated) {
@@ -124,7 +135,7 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
     params: FindActiveByEventTypeParams,
   ): Promise<Workflow[]> {
     try {
-      const rows = await this.repo.find({
+      const rows = await this.manager().find({
         where: {
           tenantId: params.tenantId,
           eventType: params.eventType,

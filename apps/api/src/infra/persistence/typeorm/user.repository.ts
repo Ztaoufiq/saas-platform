@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
@@ -17,6 +17,7 @@ import {
 } from '../../../core/application/ports/user.repository';
 import { User, UserRole } from '../../../core/domain/user.entity';
 import { decodeCursor, encodeCursor } from './cursor';
+import { TransactionContextStorage } from './transaction-context';
 import { UserEntity, UserRoleColumn } from './user.entity';
 
 const ROLE_TO_COLUMN: Record<UserRole, UserRoleColumn> = {
@@ -52,25 +53,33 @@ export class TypeOrmUserRepository implements UserRepository {
   constructor(
     @InjectRepository(UserEntity)
     private readonly repo: Repository<UserEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
 
+  private manager(): Repository<UserEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(UserEntity) : this.repo;
+  }
+
   async findById(params: FindUserParams): Promise<User | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     return row ? this.toDomain(row) : null;
   }
 
   async findByEmail(params: FindUserByEmailParams): Promise<User | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { email: params.email, tenantId: params.tenantId },
     });
     return row ? this.toDomain(row) : null;
   }
 
   async create(params: CreateUserParams): Promise<User> {
-    const row = await this.repo.save(
-      this.repo.create({
+    const manager = this.manager();
+    const row = await manager.save(
+      manager.create({
         id: randomUUID(),
         tenantId: params.tenantId,
         email: params.email,
@@ -82,11 +91,12 @@ export class TypeOrmUserRepository implements UserRepository {
   }
 
   async countByTenant(params: CountUsersByTenantParams): Promise<number> {
-    return this.repo.count({ where: { tenantId: params.tenantId } });
+    return this.manager().count({ where: { tenantId: params.tenantId } });
   }
 
   async list(params: CursorParams): Promise<CursorPage<User>> {
-    const qb = this.repo
+    const manager = this.manager();
+    const qb = manager
       .createQueryBuilder('user')
       .where('user.tenantId = :tenantId', { tenantId: params.tenantId })
       .orderBy('user.createdAt', 'ASC')
@@ -119,19 +129,20 @@ export class TypeOrmUserRepository implements UserRepository {
   }
 
   async updateRole(params: UpdateUserRoleParams): Promise<User | null> {
-    const row = await this.repo.findOne({
+    const manager = this.manager();
+    const row = await manager.findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     if (!row) {
       return null;
     }
     row.role = toRoleColumn(params.role);
-    const saved = await this.repo.save(row);
+    const saved = await manager.save(row);
     return this.toDomain(saved);
   }
 
   async delete(params: DeleteUserParams): Promise<void> {
-    await this.repo.delete({ id: params.id, tenantId: params.tenantId });
+    await this.manager().delete({ id: params.id, tenantId: params.tenantId });
   }
 
   private toDomain(row: UserEntity): User {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
@@ -18,6 +18,7 @@ import {
   SubscriptionEntity,
   SubscriptionStatusColumn,
 } from './subscription.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 const STATUS_TO_COLUMN: Record<
   SubscriptionStatus,
@@ -44,10 +45,17 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
   constructor(
     @InjectRepository(SubscriptionEntity)
     private readonly repo: Repository<SubscriptionEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
 
+  private manager(): Repository<SubscriptionEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(SubscriptionEntity) : this.repo;
+  }
+
   async findById(params: FindSubscriptionParams): Promise<Subscription | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     return row ? this.toDomain(row) : null;
@@ -56,14 +64,14 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
   async findByStripeId(
     params: FindSubscriptionByStripeIdParams,
   ): Promise<Subscription | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { stripeSubscriptionId: params.stripeSubscriptionId },
     });
     return row ? this.toDomain(row) : null;
   }
 
   async list(params: ListSubscriptionsParams): Promise<Subscription[]> {
-    const rows = await this.repo.find({
+    const rows = await this.manager().find({
       where: { tenantId: params.tenantId },
       order: { createdAt: 'DESC' },
     });
@@ -71,8 +79,9 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
   }
 
   async create(params: CreateSubscriptionParams): Promise<Subscription> {
-    const row = await this.repo.save(
-      this.repo.create({
+    const manager = this.manager();
+    const row = await manager.save(
+      manager.create({
         id: randomUUID(),
         tenantId: params.tenantId,
         planId: params.planId,
@@ -85,7 +94,8 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
   async updateStatus(
     params: UpdateSubscriptionStatusParams,
   ): Promise<Subscription> {
-    await this.repo.update(
+    const manager = this.manager();
+    await manager.update(
       { id: params.id, tenantId: params.tenantId },
       {
         status: STATUS_TO_COLUMN[params.status],
@@ -93,7 +103,7 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
         currentPeriodEnd: params.currentPeriodEnd,
       },
     );
-    const row = await this.repo.findOne({
+    const row = await manager.findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     if (!row) {

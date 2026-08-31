@@ -4,6 +4,7 @@ import {
   DOMAIN_EVENT_TYPES,
   type DomainEventPublisher,
 } from '../../application/ports/domain-event-publisher';
+import type { TransactionManager } from '../../application/ports/transaction-manager';
 import { Project } from '../../domain/project.entity';
 import { ConflictError } from '../../errors/domain-error';
 import { CreateProjectUseCase } from './create-project.use-case';
@@ -21,11 +22,15 @@ describe('CreateProjectUseCase', () => {
   const domainEventPublisher: DomainEventPublisher = {
     publish: jest.fn(),
   };
+  const transactionManager: TransactionManager = {
+    runInTransaction: jest.fn((fn) => fn({})),
+  };
 
   const useCase = new CreateProjectUseCase(
     repo,
     auditGateway,
     domainEventPublisher,
+    transactionManager,
   );
 
   beforeEach(() => {
@@ -56,12 +61,15 @@ describe('CreateProjectUseCase', () => {
       tenantId: 'tenant-a',
       slug: 'website-redesign',
     });
+    // The persistence + outbox publish run inside the transaction...
+    expect(transactionManager.runInTransaction).toHaveBeenCalledTimes(1);
     expect(repo.create).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       name: 'Website redesign',
       slug: 'website-redesign',
       description: 'Marketing site revamp',
     });
+    // ...while the audit emit happens after (outside the transaction).
     expect(auditGateway.emit).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       actorId: 'user-a',

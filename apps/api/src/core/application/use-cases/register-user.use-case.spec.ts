@@ -6,6 +6,7 @@ import {
   type DomainEventPublisher,
 } from '../../application/ports/domain-event-publisher';
 import { TenantRepository } from '../../application/ports/tenant.repository';
+import type { TransactionManager } from '../../application/ports/transaction-manager';
 import { UserRepository } from '../../application/ports/user.repository';
 import { RegisterUserUseCase } from './register-user.use-case';
 
@@ -27,11 +28,15 @@ describe('RegisterUserUseCase', () => {
   const domainEventPublisher: DomainEventPublisher = {
     publish: jest.fn(),
   };
+  const transactionManager: TransactionManager = {
+    runInTransaction: jest.fn((fn) => fn({})),
+  };
 
   const useCase = new RegisterUserUseCase(
     userRepo,
     tenantRepo,
     domainEventPublisher,
+    transactionManager,
   );
 
   const input = {

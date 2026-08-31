@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
@@ -16,6 +16,7 @@ import {
 import { Invoice, InvoiceStatus } from '../../../core/domain/invoice.entity';
 import { decodeCursor, encodeCursor } from './cursor';
 import { InvoiceEntity, InvoiceStatusColumn } from './invoice.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 const STATUS_TO_COLUMN: Record<InvoiceStatus, InvoiceStatusColumn> = {
   [InvoiceStatus.DRAFT]: InvoiceStatusColumn.DRAFT,
@@ -38,10 +39,17 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
   constructor(
     @InjectRepository(InvoiceEntity)
     private readonly repo: Repository<InvoiceEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
 
+  private manager(): Repository<InvoiceEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(InvoiceEntity) : this.repo;
+  }
+
   async findById(params: FindInvoiceParams): Promise<Invoice | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     return row ? this.toDomain(row) : null;
@@ -50,14 +58,15 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
   async findByStripeId(
     params: FindInvoiceByStripeIdParams,
   ): Promise<Invoice | null> {
-    const row = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { stripeInvoiceId: params.stripeInvoiceId },
     });
     return row ? this.toDomain(row) : null;
   }
 
   async list(params: CursorParams): Promise<CursorPage<Invoice>> {
-    const qb = this.repo
+    const manager = this.manager();
+    const qb = manager
       .createQueryBuilder('invoice')
       .where('invoice.tenantId = :tenantId', { tenantId: params.tenantId })
       .orderBy('invoice.createdAt', 'DESC')
@@ -92,8 +101,9 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
   }
 
   async create(params: CreateInvoiceParams): Promise<Invoice> {
-    const row = await this.repo.save(
-      this.repo.create({
+    const manager = this.manager();
+    const row = await manager.save(
+      manager.create({
         id: randomUUID(),
         tenantId: params.tenantId,
         amountCents: params.amountCents,
@@ -106,7 +116,8 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
   }
 
   async updateStatus(params: UpdateInvoiceStatusParams): Promise<Invoice> {
-    await this.repo.update(
+    const manager = this.manager();
+    await manager.update(
       { id: params.id, tenantId: params.tenantId },
       {
         status: STATUS_TO_COLUMN[params.status],
@@ -114,7 +125,7 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
         paidAt: params.paidAt,
       },
     );
-    const row = await this.repo.findOne({
+    const row = await manager.findOne({
       where: { id: params.id, tenantId: params.tenantId },
     });
     if (!row) {

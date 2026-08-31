@@ -13,6 +13,8 @@ import { PAYMENT_GATEWAY } from '../../core/application/ports/payment-gateway';
 import type { PaymentGateway } from '../../core/application/ports/payment-gateway';
 import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import type { SubscriptionRepository } from '../../core/application/ports/subscription.repository';
+import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
+import type { TransactionManager } from '../../core/application/ports/transaction-manager';
 import { CreateInvoiceUseCase } from '../../core/application/use-cases/create-invoice.use-case';
 import { GetInvoiceUseCase } from '../../core/application/use-cases/get-invoice.use-case';
 import { HandleStripeWebhookUseCase } from '../../core/application/use-cases/handle-stripe-webhook.use-case';
@@ -56,8 +58,14 @@ import {
         repo: InvoiceRepository,
         audit: AuditGateway,
         events: DomainEventPublisher,
-      ) => new CreateInvoiceUseCase(repo, audit, events),
-      inject: [INVOICE_REPOSITORY, AUDIT_GATEWAY, DOMAIN_EVENT_PUBLISHER],
+        tx: TransactionManager,
+      ) => new CreateInvoiceUseCase(repo, audit, events, tx),
+      inject: [
+        INVOICE_REPOSITORY,
+        AUDIT_GATEWAY,
+        DOMAIN_EVENT_PUBLISHER,
+        TRANSACTION_MANAGER,
+      ],
     },
     {
       provide: ListInvoicesUseCase,
@@ -77,6 +85,7 @@ import {
         subRepo: SubscriptionRepository,
         events: DomainEventPublisher,
         logger: LoggerPort,
+        tx: TransactionManager,
       ) =>
         new HandleStripeWebhookUseCase(
           gateway,
@@ -84,6 +93,7 @@ import {
           subRepo,
           events,
           logger,
+          tx,
         ),
       inject: [
         PAYMENT_GATEWAY,
@@ -91,6 +101,7 @@ import {
         SUBSCRIPTION_REPOSITORY,
         DOMAIN_EVENT_PUBLISHER,
         LOGGER_PORT,
+        TRANSACTION_MANAGER,
       ],
     },
   ],

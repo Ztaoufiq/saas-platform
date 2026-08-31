@@ -1,10 +1,12 @@
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { OutboxEntry, OutboxStatus } from '../../../core/domain/outbox-entry.entity';
 import { TypeOrmOutboxRepository } from './outbox.repository';
 import { OutboxEntity } from './outbox.entity';
+import { TransactionContextStorage } from './transaction-context';
 
 describe('TypeOrmOutboxRepository', () => {
   let repo: TypeOrmOutboxRepository;
+  const context = new TransactionContextStorage();
 
   const save = jest.fn();
   const find = jest.fn();
@@ -22,7 +24,7 @@ describe('TypeOrmOutboxRepository', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    repo = new TypeOrmOutboxRepository(typeormRepo);
+    repo = new TypeOrmOutboxRepository(typeormRepo, context);
   });
 
   const entry = OutboxEntry.create({
@@ -48,6 +50,21 @@ describe('TypeOrmOutboxRepository', () => {
 
     it('does nothing when entries array is empty', async () => {
       await repo.save([]);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('uses the ambient transaction manager when a transaction is active', async () => {
+      const txSave = jest.fn().mockResolvedValue([{}]);
+      const txRepo = { save: txSave } as unknown as Repository<OutboxEntity>;
+      const txManager = {
+        getRepository: jest.fn().mockReturnValue(txRepo),
+      } as unknown as EntityManager;
+
+      const result = await context.runWithManager(txManager, () =>
+        repo.save([entry]),
+      );
+      expect(result).toBeUndefined();
+      expect(txSave).toHaveBeenCalledTimes(1);
       expect(save).not.toHaveBeenCalled();
     });
   });

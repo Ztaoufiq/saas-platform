@@ -52,8 +52,23 @@ npm run test -w @saas/api          # tests unitaires (publisher, relayer, repo o
 docker compose exec redis redis-cli LLEN bull:events:waiting
 ```
 
-## Limite connue
+## Atomicité transactionnelle
 
-L'insertion de l'OutboxEntry n'est pas encore dans la **même transaction**
-que l'entité métier (persistance best-effort après commit). Vraie atomicité à
-venir via un `TransactionManager` / outbox pattern complet.
+L'écriture de l'entité métier et l'insertion de l'OutboxEntry sont désormais
+**atomiques** via le port `TransactionManager` (`TRANSACTION_MANAGER`) :
+
+- Les use cases qui persistent **et** publient un événement (`RegisterUser`,
+  `CreateProject`, `CreateInvoice`, `HandleStripeWebhook` → `invoice.paid`)
+  exécutent leurs deux écritures dans `runInTransaction(async () => { ... })`.
+- Implémentation infra (TypeORM) : `TypeOrmTransactionManager` ouvre un
+  `QueryRunner` dédié, démarre une transaction et expose son `EntityManager`
+  de façon **ambiante** via `AsyncLocalStorage`
+  (`TransactionContextStorage`). Les repositories (entités et outbox)
+  résolvent le manager courant : en transaction ils partagent le même
+  QueryRunner, sinon ils tombent sur leur repository par défaut.
+- Résultat : soit l'entité **ET** l'outbox sont commitées, soit aucune. La
+  fenêtre de crash entre les deux écritures disparaît.
+
+Effets de bord asynchrones : l'`auditGateway.emit` (file BullMQ `audit`)
+reste **hors** transaction SQL (effet de bord asynchrone best-effort) ;
+seule l'écriture outbox partage la transaction avec l'entité.

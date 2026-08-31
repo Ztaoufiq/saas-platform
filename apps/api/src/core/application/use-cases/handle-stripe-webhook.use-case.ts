@@ -9,6 +9,7 @@ import type { InvoiceRepository } from '../ports/invoice.repository';
 import type { LoggerPort } from '../ports/logger.port';
 import type { PaymentGateway } from '../ports/payment-gateway';
 import type { SubscriptionRepository } from '../ports/subscription.repository';
+import type { TransactionManager } from '../ports/transaction-manager';
 
 export class HandleStripeWebhookUseCase {
   constructor(
@@ -17,6 +18,7 @@ export class HandleStripeWebhookUseCase {
     private readonly subscriptionRepository: SubscriptionRepository,
     private readonly domainEventPublisher: DomainEventPublisher,
     private readonly logger: LoggerPort,
+    private readonly transactionManager: TransactionManager,
   ) {}
 
   async execute(input: {
@@ -76,19 +78,21 @@ export class HandleStripeWebhookUseCase {
       return;
     }
 
-    await this.invoiceRepository.updateStatus({
-      tenantId: invoice.tenantId,
-      id: invoice.id,
-      status: InvoiceStatus.PAID,
-      stripeInvoiceId,
-      paidAt: new Date(),
-    });
+    await this.transactionManager.runInTransaction(async () => {
+      await this.invoiceRepository.updateStatus({
+        tenantId: invoice.tenantId,
+        id: invoice.id,
+        status: InvoiceStatus.PAID,
+        stripeInvoiceId,
+        paidAt: new Date(),
+      });
 
-    await this.domainEventPublisher.publish({
-      type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
-      tenantId: invoice.tenantId,
-      occurredAt: new Date().toISOString(),
-      payload: { invoiceId: invoice.id, stripeInvoiceId },
+      await this.domainEventPublisher.publish({
+        type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
+        tenantId: invoice.tenantId,
+        occurredAt: new Date().toISOString(),
+        payload: { invoiceId: invoice.id, stripeInvoiceId },
+      });
     });
   }
 

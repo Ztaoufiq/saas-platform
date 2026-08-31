@@ -14,6 +14,8 @@ import { RegisterUserUseCase } from '../../core/application/use-cases/register-u
 import { RotateRefreshTokenUseCase } from '../../core/application/use-cases/rotate-refresh-token.use-case';
 import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
 import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
+import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
+import type { TransactionManager } from '../../core/application/ports/transaction-manager';
 import { JwtStrategy } from '../../infra/auth/jwt.strategy';
 import { OAuth2Client } from '../../infra/auth/oauth2.client';
 import { RedisCacheModule } from '../../infra/cache/redis-cache.module';
@@ -78,8 +80,14 @@ import { AuthService } from './auth.service';
         userRepo: UserRepository,
         tenantRepo: TenantRepository,
         events: DomainEventPublisher,
-      ) => new RegisterUserUseCase(userRepo, tenantRepo, events),
-      inject: [USER_REPOSITORY, TENANT_REPOSITORY, DOMAIN_EVENT_PUBLISHER],
+        tx: TransactionManager,
+      ) => new RegisterUserUseCase(userRepo, tenantRepo, events, tx),
+      inject: [
+        USER_REPOSITORY,
+        TENANT_REPOSITORY,
+        DOMAIN_EVENT_PUBLISHER,
+        TRANSACTION_MANAGER,
+      ],
     },
   ],
   exports: [JwtModule],
