@@ -1,0 +1,109 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import type { OutboxRepository } from '../../../core/application/ports/outbox.repository';
+import {
+  OutboxEntry,
+  OutboxStatus,
+} from '../../../core/domain/outbox-entry.entity';
+import { OutboxEntity } from './outbox.entity';
+
+@Injectable()
+export class TypeOrmOutboxRepository implements OutboxRepository {
+  constructor(
+    @InjectRepository(OutboxEntity)
+    private readonly repo: Repository<OutboxEntity>,
+  ) {}
+
+  async save(entries: OutboxEntry[]): Promise<void> {
+    if (entries.length === 0) {
+      return;
+    }
+    await this.repo.save(entries.map((entry) => this.toEntity(entry)));
+  }
+
+  /**
+   * Atomically claims a batch of PENDING entries eligible for (re)delivery.
+   *
+   * Multi-instance safety: `FOR UPDATE SKIP LOCKED` makes two concurrent relay
+   * workers never select the same row — the first worker locks a row, the
+   * second skips it. This prevents duplicate fan-out of the same entry across
+   * pods while preserving at-least-once delivery. Only entries with
+   * `attempts < maxAttempts` are picked; dead-lettered (FAILED) entries are
+   * excluded.
+   */
+  async findPending(limit: number, maxAttempts: number): Promise<OutboxEntry[]> {
+    const rows = await this.repo
+      .createQueryBuilder('outbox')
+      .where('outbox.status = :status', { status: OutboxStatus.Pending })
+      .andWhere('outbox.attempts < :maxAttempts', { maxAttempts })
+      .orderBy('outbox.createdAt', 'ASC')
+      .addOrderBy('outbox.id', 'ASC')
+      .take(limit)
+      .setLock('pessimistic_write', undefined, ['skip locked'])
+      .getMany();
+    return rows.map((row) => this.toDomain(row));
+  }
+
+  async markProcessed(id: string, tenantId: string): Promise<void> {
+    await this.repo.update(
+      { id, tenantId },
+      {
+        status: OutboxStatus.Processed,
+        processedAt: new Date(),
+        lastError: null,
+      },
+    );
+  }
+
+  async markRetry(
+    id: string,
+    tenantId: string,
+    error: string,
+    maxAttempts: number,
+  ): Promise<void> {
+    const existing = await this.repo.findOne({ where: { id, tenantId } });
+    const attempts = existing ? existing.attempts + 1 : 1;
+    const deadLettered = attempts >= maxAttempts;
+
+    await this.repo.update(
+      { id, tenantId },
+      {
+        status: deadLettered ? OutboxStatus.Failed : OutboxStatus.Pending,
+        attempts,
+        lastError: error,
+        processedAt: null,
+      },
+    );
+  }
+
+  private toDomain(row: OutboxEntity): OutboxEntry {
+    return OutboxEntry.create({
+      id: row.id,
+      tenantId: row.tenantId,
+      type: row.type as OutboxEntry['type'],
+      payload: row.payload,
+      occurredAt: row.occurredAt,
+      status: row.status,
+      attempts: row.attempts,
+      lastError: row.lastError,
+      processedAt: row.processedAt,
+      createdAt: row.createdAt,
+    });
+  }
+
+  private toEntity(entry: OutboxEntry): OutboxEntity {
+    const entity = new OutboxEntity();
+    entity.id = entry.id;
+    entity.tenantId = entry.tenantId;
+    entity.type = entry.type as string;
+    entity.payload = entry.payload;
+    entity.occurredAt = entry.occurredAt;
+    entity.status = entry.status;
+    entity.attempts = entry.attempts;
+    entity.lastError = entry.lastError;
+    entity.processedAt = entry.processedAt;
+    entity.createdAt = entry.createdAt;
+    return entity;
+  }
+}

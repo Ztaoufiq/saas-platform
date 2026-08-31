@@ -6,11 +6,13 @@ import { AUDIT_GATEWAY } from '../../core/application/ports/audit-gateway';
 import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
 import { EMAIL_QUEUE } from '../../core/application/ports/email-queue';
 import { EMAIL_SENDER } from '../../core/application/ports/email-sender';
+import { OutboxPublisher } from '../outbox/outbox-publisher';
+import { OutboxRelayProcessor } from '../outbox/outbox-relay.processor';
 import { LoggerEmailSender } from '../email/logger-email.sender';
 import { SmtpEmailSender } from '../email/smtp-email.sender';
 import { AuditProcessor } from './audit.processor';
 import { BullMqAuditGateway } from './audit.gateway';
-import { BullMqDomainEventPublisher } from './domain-event.publisher';
+import { BullMqEventFanout } from './domain-event.fanout';
 import { EmailProcessor } from './email.processor';
 import { BullMqEmailQueue } from './email.queue';
 import { EventsProcessor } from './events.processor';
@@ -31,11 +33,14 @@ import { EventsProcessor } from './events.processor';
     BullModule.registerQueue({ name: QUEUES.EMAIL }),
     BullModule.registerQueue({ name: QUEUES.EVENTS }),
     BullModule.registerQueue({ name: QUEUES.N8N }),
+    BullModule.registerQueue({ name: QUEUES.OUTBOX }),
   ],
   providers: [
     AuditProcessor,
     EmailProcessor,
     EventsProcessor,
+    OutboxRelayProcessor,
+    BullMqEventFanout,
     { provide: EMAIL_QUEUE, useClass: BullMqEmailQueue },
     { provide: AUDIT_GATEWAY, useClass: BullMqAuditGateway },
     {
@@ -49,7 +54,7 @@ import { EventsProcessor } from './events.processor';
       },
       inject: [ConfigService],
     },
-    { provide: DOMAIN_EVENT_PUBLISHER, useClass: BullMqDomainEventPublisher },
+    { provide: DOMAIN_EVENT_PUBLISHER, useClass: OutboxPublisher },
   ],
   exports: [BullModule, EMAIL_QUEUE, AUDIT_GATEWAY, DOMAIN_EVENT_PUBLISHER],
 })

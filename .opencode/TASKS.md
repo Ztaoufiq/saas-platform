@@ -86,12 +86,12 @@
 | Composant | Nombre |
 |-----------|--------|
 | Use Cases | 26 |
-| Ports (interfaces) | 17 ports DI (+ 1 type de réponse `AuthResult`) — cf. `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`, `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `METRICS_COLLECTOR` |
+| Ports (interfaces) | 18 ports DI — cf. `DOMAIN_EVENT_PUBLISHER`, `ANALYTICS_SERVICE`, `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `METRICS_COLLECTOR`, `OUTBOX_REPOSITORY` |
 | Controllers | 10 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook, billing, monitoring) |
-| Domain Entities | 6 (Tenant, User, Project, Invoice, Subscription, Workflow) |
-| Files BullMQ | 5 (audit, email, events, billing, n8n + fan-out) |
-| Tests unitaires | 51 suites / 227 tests (API) + 10 suites / 64 tests (web) |
-| Tests e2e | 10 suites / 90 tests |
+| Domain Entities | 7 (Tenant, User, Project, Invoice, Subscription, Workflow, OutboxEntry) |
+| Files BullMQ | 6 (audit, email, events, billing, n8n, outbox + fan-out) |
+| Tests unitaires | 54 suites / 245 tests (API) + 10 suites / 64 tests (web) |
+| Tests e2e | 11 suites (dont outbox) / 90+ tests |
 | Frontend Pages | 6 (/, /login, /callback, /dashboard, /members, /projects) + `layout.tsx` |
 | API Route Handlers (BFF) | 6 (auth/exchange, auth/refresh, members/[id], members/[id]/invite, projects, projects/[id]) |
 
@@ -123,7 +123,8 @@
 | 2026-08-26 | Intégration n8n : entité `Workflow` (core/domain), ports `WorkflowRepository` + `N8nGateway`, 4 use cases (create/list/trigger/toggle), adaptateur `HttpN8nGateway` + `TypeOrmWorkflowRepository`, `N8nWorkflowProcessor` BullMQ sur file dédiée `QUEUES.N8N` (fan-out depuis le publisher), webhook callback n8n (fail-closed guard, constant-time), RBAC owner/admin + validateur SSRF (`isSafeWebhookUrl`), migration `AddN8nWorkflowsTable`. Reviewer : 1 refus (C1 : DI N8N_GATEWAY hors portée → bootstrap en échec ; M1 : 2 workers sur QUEUES.EVENTS ; M2 : webhook + skip-throttle + fail-open ; M3 : RBAC ; M4 : SSRF ; m1-m8 mineurs) → corrections → APPROUVÉ. Tests : 50 suites / 216 unit + 9 suites / 82 e2e + 64 web VERTS. |
 | 2026-08-30 | README.md restructuré et complété (164 → 355 lignes) : features à jour (facturation, analytics, n8n, monitoring, logging structuré, événements domaine), tableau modules & endpoints, section Contribution nouvelle, feuille de route microservices, dépannage/FAQ. Reviewer : 1 refus (3 stats fausses : 26 use cases vs 21, 10 controllers vs 8, 6 BFF route handlers vs 5) → corrections dans README ET TASKS.md → APPROUVÉ. Stats re-vérifiées par comptage statique (audit reviewer) : domains entities, files BullMQ=5, 17 ports DI, tests 50/216 + 10/64 + 9/82 exacts. Tâche « README.md » marquée [x]. |
 | 2026-08-30 | **Performance** (query optimization, pagination curseur, index review) : types `CursorPage`/`CursorParams` dans core (ports/pagination.ts), pagination **keyset** `(createdAt,id)` sur les listing users/projects/invoices/workflows (contrat `{ items, nextCursor }`), codec curseur centralisé `infra/persistence/typeorm/cursor.ts` (base64url, décode strict → 400), DTOs bornés (limit 1-100, cursor validé) + controllers, migration `1700000000003-AddPerformanceIndexes` (7 index), index Mongoose audit-log (2 composés), correction bug SQL analytics (`created_at` au lieu de `createdAt` sur invoices → trends renvoyaient 0) + fix `fillGaps` (normalisation clé date), Swagger n8n paginé. Reviewer : 1 refus (M1 e2e isolation curseur cross-tenant manquant, M2 curseur malformé → 500 au lieu de 400 + DRY) → corrections → APPROUVÉ. Tester : VERT (10 e2e / 90 tests réels contre les vraies DB, probe HTTP pagination sans doublon/omission, isolation 2 directions) + fix test TRUNCATE tenants dans invoices e2e. Tests : 51 suites / 227 unit + 10/64 web + 10 suites / 90 e2e VERTS. Légende : index à appliquer via `npm run migration:run` (synchronize:false). |
+| 2026-08-31 | **Pattern Transactional Outbox** (durabilité des événements domaine) : écriture durable dans une table `outbox` PostgreSQL avant publication, garantie at-least-once. `OutboxEntry` (core/domain), port `OutboxRepository`, `TypeOrmOutboxRepository` (findPending `FOR UPDATE SKIP LOCKED`, markProcessed/markRetry + dead-letter à `maxAttempts`), `OutboxPublisher` (fournit `DOMAIN_EVENT_PUBLISHER`), `OutboxRelayProcessor` (worker BullMQ self-rescheduled sur queue `outbox`, fan-out `events`+`n8n` via `BullMqEventFanout` → `PublishResult{deliveredQueues}`, markProcessed si file canonique `events`, sinon retry). Types événement déplacés en `core/domain/domain-event.ts` (ré-export par le port). Migration `1700000000004-AddOutboxTable`, env vars `OUTBOX_BATCH_SIZE`/`OUTBOX_POLL_INTERVAL_MS`/`OUTBOX_MAX_ATTEMPTS` whitelistées. Reviewer : 1er REFUS (C1 fanout ne signalait jamais l'échec → PROCESSED à tort, C2 FAILED jamais rejoué, M6 config évincée, M8 concurrence multi-instance) → corrections → APPROUVÉ. Tester : VERT (21 nouveaux tests : publisher 4, relay 7, repo 7, fanout 3 ; 54 suites / 245 unit + lint + typecheck). E2E outbox non exécuté (pas de Docker) mais écrit + revu statiquement : vérif à faire en réel (SKIP LOCKED concurrent, migration, timing, dead-letter). Limite connue : pas encore d'atomicité transactionnelle totale entre l'entité métier et l'insertion outbox (persistance best-effort après commit). |
 
 ---
 
-*Mis à jour : 2026-08-30 — Performance terminée (pagination curseur, index, fix analytics)*
+*Mis à jour : 2026-08-31 — Pattern Transactional Outbox terminé (durabilité événements, reviewer APPROUVÉ, tester VERT)*

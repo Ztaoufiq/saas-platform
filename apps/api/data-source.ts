@@ -8,6 +8,7 @@ import { ProjectEntity } from './src/infra/persistence/typeorm/project.entity.js
 import { InvoiceEntity } from './src/infra/persistence/typeorm/invoice.entity.js';
 import { SubscriptionEntity } from './src/infra/persistence/typeorm/subscription.entity.js';
 import { WorkflowEntity } from './src/infra/persistence/typeorm/workflow.entity.js';
+import { OutboxEntity } from './src/infra/persistence/typeorm/outbox.entity.js';
 
 // Load .env for CLI context (outside NestJS ConfigModule)
 // Compiled to dist-migrations/, so go up one level to reach apps/api/.env
@@ -27,6 +28,7 @@ const options: DataSourceOptions = {
     InvoiceEntity,
     SubscriptionEntity,
     WorkflowEntity,
+    OutboxEntity,
   ],
   migrations: ['dist-migrations/src/migrations/*.js'],
   synchronize: false,

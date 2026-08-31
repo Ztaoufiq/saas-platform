@@ -1,23 +1,22 @@
-export const DOMAIN_EVENT_TYPES = {
-  USER_REGISTERED: 'user.registered',
-  PROJECT_CREATED: 'project.created',
-  INVOICE_CREATED: 'invoice.created',
-  INVOICE_PAID: 'invoice.paid',
-  SUBSCRIPTION_CREATED: 'subscription.created',
-} as const;
+// Re-exported from the domain layer so existing consumers (use cases, ports)
+// keep importing these types from here unchanged.
+export {
+  DOMAIN_EVENT_TYPES,
+  type DomainEvent,
+  type DomainEventType,
+} from '../../domain/domain-event';
 
-export type DomainEventType =
-  (typeof DOMAIN_EVENT_TYPES)[keyof typeof DOMAIN_EVENT_TYPES];
-
-export interface DomainEvent {
-  type: DomainEventType;
-  tenantId: string;
-  occurredAt: string;
-  payload: Record<string, unknown>;
+/**
+ * Result of a best-effort fan-out. `deliveredQueues` lists the queues that
+ * accepted the job; an empty result means the event reached nothing and must
+ * be retried.
+ */
+export interface PublishResult {
+  deliveredQueues: string[];
 }
 
 export interface DomainEventPublisher {
-  publish(event: DomainEvent): Promise<void>;
+  publish(event: import('../../domain/domain-event').DomainEvent): Promise<void>;
 }
 
 export const DOMAIN_EVENT_PUBLISHER = Symbol('DOMAIN_EVENT_PUBLISHER');

@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AUDIT_LOG_REPOSITORY } from '../../core/application/ports/audit-log.repository';
 import { INVOICE_REPOSITORY } from '../../core/application/ports/invoice.repository';
+import { OUTBOX_REPOSITORY } from '../../core/application/ports/outbox.repository';
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
@@ -13,6 +14,8 @@ import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
 import { InvoiceEntity } from './typeorm/invoice.entity';
 import { TypeOrmInvoiceRepository } from './typeorm/invoice.repository';
+import { OutboxEntity } from './typeorm/outbox.entity';
+import { TypeOrmOutboxRepository } from './typeorm/outbox.repository';
 import { ProjectEntity } from './typeorm/project.entity';
 import { TypeOrmProjectRepository } from './typeorm/project.repository';
 import { SubscriptionEntity } from './typeorm/subscription.entity';
@@ -44,6 +47,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
           InvoiceEntity,
           SubscriptionEntity,
           WorkflowEntity,
+          OutboxEntity,
         ],
         autoLoadEntities: true,
         // Schema is managed exclusively by TypeORM migrations (run via
@@ -59,6 +63,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
       InvoiceEntity,
       SubscriptionEntity,
       WorkflowEntity,
+      OutboxEntity,
     ]),
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
@@ -80,6 +85,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
       provide: SUBSCRIPTION_REPOSITORY,
       useClass: TypeOrmSubscriptionRepository,
     },
+    { provide: OUTBOX_REPOSITORY, useClass: TypeOrmOutboxRepository },
     { provide: AUDIT_LOG_REPOSITORY, useClass: AuditLogRepository },
     { provide: WORKFLOW_REPOSITORY, useClass: TypeOrmWorkflowRepository },
   ],
@@ -89,6 +95,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     PROJECT_REPOSITORY,
     INVOICE_REPOSITORY,
     SUBSCRIPTION_REPOSITORY,
+    OUTBOX_REPOSITORY,
     AUDIT_LOG_REPOSITORY,
     WORKFLOW_REPOSITORY,
   ],

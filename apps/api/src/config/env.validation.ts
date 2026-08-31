@@ -204,6 +204,22 @@ export class EnvironmentVariables {
   @IsOptional()
   @IsString()
   N8N_WEBHOOK_SECRET?: string;
+
+  // Outbox relay — optional; sensible defaults in the relay processor.
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  OUTBOX_BATCH_SIZE: number = 50;
+
+  @IsNumber()
+  @Min(100)
+  @Transform(({ value }) => Number(value))
+  OUTBOX_POLL_INTERVAL_MS: number = 5000;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  OUTBOX_MAX_ATTEMPTS: number = 5;
 }
 
 export function validateConfig(config: Record<string, unknown>): EnvironmentVariables {

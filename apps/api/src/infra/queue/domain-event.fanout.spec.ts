@@ -2,13 +2,13 @@ import { Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { QUEUES } from '@saas/shared';
 import type { DomainEvent } from '../../core/application/ports/domain-event-publisher';
-import { BullMqDomainEventPublisher } from './domain-event.publisher';
+import { BullMqEventFanout } from './domain-event.fanout';
 
-describe('BullMqDomainEventPublisher', () => {
+describe('BullMqEventFanout', () => {
   const eventsQueue = { add: jest.fn() } as unknown as Queue;
   const n8nQueue = { add: jest.fn() } as unknown as Queue;
 
-  const publisher = new BullMqDomainEventPublisher(eventsQueue, n8nQueue);
+  const fanout = new BullMqEventFanout(eventsQueue, n8nQueue);
 
   const event: DomainEvent = {
     type: 'user.registered',
@@ -25,7 +25,7 @@ describe('BullMqDomainEventPublisher', () => {
     (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
     (n8nQueue.add as jest.Mock).mockResolvedValue(undefined);
 
-    await publisher.publish(event);
+    const result = await fanout.publish(event);
 
     expect(eventsQueue.add).toHaveBeenCalledWith(
       'user.registered',
@@ -37,37 +37,40 @@ describe('BullMqDomainEventPublisher', () => {
       event,
       expect.objectContaining({ attempts: 3, removeOnComplete: 100 }),
     );
+    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS, QUEUES.N8N]);
   });
 
-  it('does not make the publish fail when one queue rejects (best-effort)', async () => {
+  it('returns the delivered queue when one queue rejects (best-effort)', async () => {
     const loggerErrorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    (eventsQueue.add as jest.Mock).mockRejectedValue(new Error('Redis down'));
-    (n8nQueue.add as jest.Mock).mockResolvedValue(undefined);
+    (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
+    (n8nQueue.add as jest.Mock).mockRejectedValue(new Error('Redis down'));
 
-    await expect(publisher.publish(event)).resolves.toBeUndefined();
+    const result = await fanout.publish(event);
 
-    expect(n8nQueue.add).toHaveBeenCalled();
+    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS]);
+    expect(result.deliveredQueues).not.toContain(QUEUES.N8N);
     expect(loggerErrorSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Failed to publish domain event to queue',
-        queue: QUEUES.EVENTS,
+        queue: QUEUES.N8N,
         eventType: 'user.registered',
       }),
     );
     loggerErrorSpy.mockRestore();
   });
 
-  it('logs both failures when both queues reject', async () => {
+  it('returns an empty deliveredQueues when both queues reject', async () => {
     const loggerErrorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
     (eventsQueue.add as jest.Mock).mockRejectedValue(new Error('Redis down'));
     (n8nQueue.add as jest.Mock).mockRejectedValue(new Error('Queue missing'));
 
-    await expect(publisher.publish(event)).resolves.toBeUndefined();
+    const result = await fanout.publish(event);
 
+    expect(result.deliveredQueues).toEqual([]);
     expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
     loggerErrorSpy.mockRestore();
   });
