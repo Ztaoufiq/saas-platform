@@ -125,10 +125,16 @@ Dernière exécution complète : session du 2026-08-16 (feature Projects).
 
 ## Config opencode
 
-- Les agents personnalisés (`codegen`, `reviewer`, `tester`) ont un modèle
-  invalide en cache (`anthropic/claude-sonnet-4-6`) → utiliser
-  `subagent_type: "general"` pour toute délégation. Les fichiers ont été
-  corrigés sur disque (`opencode.json` + `.opencode/agents/*.md` →
+- ✅ **MISE À JOUR (2026-08-31)** : les subagents `codegen`, `reviewer`,
+  `tester` sont opérationnels avec `model: opencode/big-pickle` (vérifié dans
+  `.opencode/agents/*.md`). La note « utiliser `subagent_type: general` » ci-
+  dessous est **obsolète** depuis le restart post-correction. Déléguer
+  normalement via `subagent_type: "codegen" | "reviewer" | "tester"`.
+
+- (Historique) Les agents personnalisés (`codegen`, `reviewer`, `tester`)
+  avaient un modèle invalide en cache (`anthropic/claude-sonnet-4-6`) →
+  utiliser `subagent_type: "general"` pour toute délégation. Les fichiers ont
+  été corrigés sur disque (`opencode.json` + `.opencode/agents/*.md` →
   `opencode/big-pickle`) mais ne prennent effet qu'après **restart
   d'opencode** (voir `.opencode/config.md`).
 
