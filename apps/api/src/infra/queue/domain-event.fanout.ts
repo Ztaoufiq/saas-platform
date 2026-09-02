@@ -1,7 +1,11 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { JobsOptions, Queue } from 'bullmq';
 import { QUEUES } from '@saas/shared';
+import {
+  CORRELATION_CONTEXT,
+  type CorrelationContext,
+} from '../../core/application/ports/correlation-context';
 import type {
   DomainEvent,
   PublishResult,
@@ -37,12 +41,17 @@ export class BullMqEventFanout implements DomainEventFanout {
     private readonly eventsQueue: Queue,
     @InjectQueue(QUEUES.N8N)
     private readonly n8nQueue: Queue,
+    @Inject(CORRELATION_CONTEXT)
+    private readonly correlationContext: CorrelationContext,
   ) {}
 
   async publish(event: DomainEvent): Promise<PublishResult> {
+    const correlationId = this.correlationContext.getCorrelationId();
+    const eventToPublish = correlationId ? { ...event, correlationId } : event;
+
     const results = await Promise.allSettled([
-      this.eventsQueue.add(event.type, event, JOB_OPTIONS),
-      this.n8nQueue.add(event.type, event, JOB_OPTIONS),
+      this.eventsQueue.add(event.type, eventToPublish, JOB_OPTIONS),
+      this.n8nQueue.add(event.type, eventToPublish, JOB_OPTIONS),
     ]);
 
     const queueNames = [QUEUES.EVENTS, QUEUES.N8N] as const;
