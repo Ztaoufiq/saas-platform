@@ -16,4 +16,5 @@ export interface DomainEvent {
   tenantId: TenantId;
   occurredAt: string;
   payload: Record<string, unknown>;
+  correlationId?: string;
 }

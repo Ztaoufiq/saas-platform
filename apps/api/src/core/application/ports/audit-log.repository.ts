@@ -4,6 +4,7 @@ export interface AuditLogEntry {
   action: string;
   resource: string;
   payload?: Record<string, unknown>;
+  correlationId?: string;
 }
 
 export interface AuditLogRecord {

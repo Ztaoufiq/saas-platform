@@ -21,6 +21,7 @@ export class OutboxEntry {
     public readonly lastError: string | null,
     public readonly processedAt: Date | null,
     public readonly createdAt: Date,
+    public readonly correlationId: string | null,
   ) {}
 
   static create(props: {
@@ -34,6 +35,7 @@ export class OutboxEntry {
     lastError?: string | null;
     processedAt?: Date | null;
     createdAt?: Date;
+    correlationId?: string | null;
   }): OutboxEntry {
     const now = new Date();
     return new OutboxEntry(
@@ -47,6 +49,7 @@ export class OutboxEntry {
       props.lastError ?? null,
       props.processedAt ?? null,
       props.createdAt ?? now,
+      props.correlationId ?? null,
     );
   }
 }
