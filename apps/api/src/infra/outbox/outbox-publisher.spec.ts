@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { OutboxRepository } from '../../core/application/ports/outbox.repository';
 import { OutboxStatus } from '../../core/domain/outbox-entry.entity';
+import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
 import { OutboxPublisher } from './outbox-publisher';
 
 describe('OutboxPublisher', () => {
@@ -10,8 +11,9 @@ describe('OutboxPublisher', () => {
     markProcessed: jest.fn(),
     markRetry: jest.fn(),
   };
+  const context = new AsyncLocalStorageCorrelationContext();
 
-  const publisher = new OutboxPublisher(outboxRepository);
+  const publisher = new OutboxPublisher(outboxRepository, context);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -101,5 +103,37 @@ describe('OutboxPublisher', () => {
       }),
     );
     loggerSpy.mockRestore();
+  });
+
+  it('persists the correlationId from the active context on the entry', async () => {
+    (outboxRepository.save as jest.Mock).mockResolvedValue(undefined);
+
+    await context.runWithCorrelationId('corr-outbox', () =>
+      publisher.publish({
+        type: 'user.registered',
+        tenantId: 'tenant-4',
+        occurredAt: '2026-08-28T10:00:00.000Z',
+        payload: { userId: 'user-4' },
+      }),
+    );
+
+    const entries = (outboxRepository.save as jest.Mock).mock
+      .calls[0]?.[0] as Array<{ correlationId: string | null }>;
+    expect(entries[0]?.correlationId).toBe('corr-outbox');
+  });
+
+  it('stores null correlationId when no context is active', async () => {
+    (outboxRepository.save as jest.Mock).mockResolvedValue(undefined);
+
+    await publisher.publish({
+      type: 'user.registered',
+      tenantId: 'tenant-5',
+      occurredAt: '2026-08-28T10:00:00.000Z',
+      payload: { userId: 'user-5' },
+    });
+
+    const entries = (outboxRepository.save as jest.Mock).mock
+      .calls[0]?.[0] as Array<{ correlationId: string | null }>;
+    expect(entries[0]?.correlationId).toBeNull();
   });
 });

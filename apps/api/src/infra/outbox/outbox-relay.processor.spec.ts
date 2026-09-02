@@ -3,6 +3,7 @@ import type { Job, Queue } from 'bullmq';
 import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
 import type { OutboxRepository } from '../../core/application/ports/outbox.repository';
 import { OutboxEntry } from '../../core/domain/outbox-entry.entity';
+import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
 import type { DomainEventFanout } from '../queue/domain-event.fanout';
 import { OutboxRelayProcessor } from './outbox-relay.processor';
 
@@ -22,6 +23,7 @@ function buildHarness(
     findPending?: OutboxEntry[];
     fanoutResult?: { deliveredQueues: string[] };
     fanoutThrows?: boolean;
+    onFanout?: (correlationId: string | undefined) => void;
   } = {},
 ): Harness {
   const metrics: MetricsCollector = {
@@ -47,9 +49,10 @@ function buildHarness(
   if (overrides.fanoutThrows) {
     fanoutPublish = jest.fn().mockRejectedValue(new Error('Redis down'));
   } else {
-    fanoutPublish = jest.fn().mockResolvedValue(
-      overrides.fanoutResult ?? { deliveredQueues: ['events', 'n8n'] },
-    );
+    fanoutPublish = jest.fn().mockImplementation(async () => {
+      overrides.onFanout?.(context.getCorrelationId());
+      return overrides.fanoutResult ?? { deliveredQueues: ['events', 'n8n'] };
+    });
   }
   const fanout: DomainEventFanout = { publish: fanoutPublish };
   const outboxQueueAdd = jest.fn().mockResolvedValue(undefined);
@@ -64,12 +67,15 @@ function buildHarness(
     }),
   } as unknown as ConfigService;
 
+  const context = new AsyncLocalStorageCorrelationContext();
+
   const processor = new OutboxRelayProcessor(
     outboxQueue,
     metrics,
     outboxRepository,
     fanout,
     config,
+    context,
   );
 
   return {
@@ -189,5 +195,42 @@ describe('OutboxRelayProcessor', () => {
     await h.processor.process(tickJob);
     expect(h.outboxQueueAdd).toHaveBeenCalledTimes(1);
     expect(h.fanoutPublish).not.toHaveBeenCalled();
+  });
+
+  it('re-seeds the fan-out correlation context from the persisted entry', async () => {
+    const correlatedEntry = OutboxEntry.create({
+      id: 'entry-corr',
+      tenantId: 'tenant-1',
+      type: 'user.registered',
+      payload: { userId: 'user-1' },
+      occurredAt: new Date('2026-08-26T12:00:00.000Z'),
+      correlationId: 'corr-from-outbox',
+    });
+    let fanoutCorrelation: string | undefined;
+    const h = buildHarness({
+      findPending: [correlatedEntry],
+      onFanout: (id) => {
+        fanoutCorrelation = id;
+      },
+    });
+
+    await h.processor.process(tickJob);
+
+    expect(fanoutCorrelation).toBe('corr-from-outbox');
+    expect(h.markProcessed).toHaveBeenCalledWith('entry-corr', 'tenant-1');
+  });
+
+  it('runs the fan-out without a correlation context when the entry has none', async () => {
+    let fanoutCorrelation: string | undefined = 'sentinel';
+    const h = buildHarness({
+      findPending: [entry],
+      onFanout: (id) => {
+        fanoutCorrelation = id;
+      },
+    });
+
+    await h.processor.process(tickJob);
+
+    expect(fanoutCorrelation).toBeUndefined();
   });
 });

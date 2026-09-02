@@ -100,6 +100,7 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
       lastError: row.lastError,
       processedAt: row.processedAt,
       createdAt: row.createdAt,
+      correlationId: row.correlationId,
     });
   }
 
@@ -114,6 +115,7 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
     entity.attempts = entry.attempts;
     entity.lastError = entry.lastError;
     entity.processedAt = entry.processedAt;
+    entity.correlationId = entry.correlationId;
     entity.createdAt = entry.createdAt;
     return entity;
   }

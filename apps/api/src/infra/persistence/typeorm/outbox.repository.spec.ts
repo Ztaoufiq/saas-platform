@@ -35,6 +35,15 @@ describe('TypeOrmOutboxRepository', () => {
     occurredAt: new Date('2026-08-26T10:00:00.000Z'),
   });
 
+  const correlatedEntry = OutboxEntry.create({
+    id: 'entry-corr',
+    tenantId: 'tenant-1',
+    type: 'project.created',
+    payload: { projectId: 'p-1' },
+    occurredAt: new Date('2026-08-26T10:00:00.000Z'),
+    correlationId: 'corr-roundtrip',
+  });
+
   describe('save', () => {
     it('persists the entries via the TypeORM repository', async () => {
       save.mockResolvedValue([{}]);
@@ -46,6 +55,14 @@ describe('TypeOrmOutboxRepository', () => {
       expect(saved[0]?.type).toBe('user.registered');
       expect(saved[0]?.payload).toEqual({ userId: 'user-1' });
       expect(saved[0]?.status).toBe(OutboxStatus.Pending);
+      expect(saved[0]?.correlationId).toBeNull();
+    });
+
+    it('maps the correlationId to the persisted entity (round-trip save)', async () => {
+      save.mockResolvedValue([{}]);
+      await repo.save([correlatedEntry]);
+      const saved = save.mock.calls[0]?.[0] as OutboxEntity[];
+      expect(saved[0]?.correlationId).toBe('corr-roundtrip');
     });
 
     it('does nothing when entries array is empty', async () => {
@@ -89,6 +106,7 @@ describe('TypeOrmOutboxRepository', () => {
             attempts: 0,
             lastError: null,
             processedAt: null,
+            correlationId: 'corr-roundtrip',
             createdAt: new Date(),
           },
         ]),
@@ -112,6 +130,7 @@ describe('TypeOrmOutboxRepository', () => {
       ]);
       expect(result).toHaveLength(1);
       expect(result[0]?.id).toBe('entry-1');
+      expect(result[0]?.correlationId).toBe('corr-roundtrip');
     });
   });
 

@@ -13,6 +13,10 @@ import {
 } from '../../core/application/ports/metrics-collector.port';
 import type { OutboxRepository } from '../../core/application/ports/outbox.repository';
 import { OUTBOX_REPOSITORY } from '../../core/application/ports/outbox.repository';
+import {
+  CORRELATION_CONTEXT,
+  type CorrelationContext,
+} from '../../core/application/ports/correlation-context';
 import type { OutboxEntry } from '../../core/domain/outbox-entry.entity';
 import type { DomainEventFanout } from '../queue/domain-event.fanout';
 
@@ -72,6 +76,8 @@ export class OutboxRelayProcessor
     private readonly outboxRepository: OutboxRepository,
     private readonly fanout: DomainEventFanout,
     config: ConfigService,
+    @Inject(CORRELATION_CONTEXT)
+    private readonly correlationContext: CorrelationContext,
   ) {
     super();
     this.batchSize = config.get<number>('OUTBOX_BATCH_SIZE', DEFAULT_BATCH_SIZE);
@@ -134,7 +140,13 @@ export class OutboxRelayProcessor
     };
 
     try {
-      const result: PublishResult = await this.fanout.publish(event);
+      // Re-seed the correlation context from the persisted entry so the
+      // fan-out attaches the original correlation ID to the enqueued jobs.
+      const result: PublishResult =
+        await this.correlationContext.runWithCorrelationId(
+          entry.correlationId ?? undefined,
+          async (): Promise<PublishResult> => this.fanout.publish(event),
+        );
       if (result.deliveredQueues.includes(REFERENCE_QUEUE)) {
         await this.outboxRepository.markProcessed(entry.id, entry.tenantId);
         this.logger.log({
@@ -143,6 +155,7 @@ export class OutboxRelayProcessor
           entryId: entry.id,
           type: entry.type,
           tenantId: entry.tenantId,
+          correlationId: entry.correlationId ?? undefined,
           deliveredQueues: result.deliveredQueues,
         });
       } else {
@@ -160,6 +173,7 @@ export class OutboxRelayProcessor
           entryId: entry.id,
           type: entry.type,
           tenantId: entry.tenantId,
+          correlationId: entry.correlationId ?? undefined,
         });
       }
     } catch (error) {
@@ -176,6 +190,7 @@ export class OutboxRelayProcessor
         entryId: entry.id,
         type: entry.type,
         tenantId: entry.tenantId,
+        correlationId: entry.correlationId ?? undefined,
         reason,
       });
     }

@@ -18,6 +18,9 @@ export class AuditLog {
   @Prop({ type: Object })
   payload?: Record<string, unknown>;
 
+  @Prop({ type: String })
+  correlationId?: string;
+
   createdAt?: Date;
 }
 

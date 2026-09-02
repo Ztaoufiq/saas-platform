@@ -1,5 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import {
+  CORRELATION_CONTEXT,
+  type CorrelationContext,
+} from '../../core/application/ports/correlation-context';
 import type {
   DomainEvent,
   DomainEventPublisher,
@@ -25,6 +29,8 @@ export class OutboxPublisher implements DomainEventPublisher {
   constructor(
     @Inject(OUTBOX_REPOSITORY)
     private readonly outboxRepository: OutboxRepository,
+    @Inject(CORRELATION_CONTEXT)
+    private readonly correlationContext: CorrelationContext,
   ) {}
 
   async publish(event: DomainEvent): Promise<void> {
@@ -42,12 +48,15 @@ export class OutboxPublisher implements DomainEventPublisher {
       return;
     }
 
+    const correlationId = this.correlationContext.getCorrelationId() ?? null;
+
     const entry = OutboxEntry.create({
       id: randomUUID(),
       tenantId: event.tenantId,
       type: event.type,
       payload: event.payload,
       occurredAt: new Date(event.occurredAt),
+      correlationId,
     });
 
     await this.outboxRepository.save([entry]);
@@ -58,6 +67,7 @@ export class OutboxPublisher implements DomainEventPublisher {
       type: entry.type,
       tenantId: entry.tenantId,
       occurredAt: entry.occurredAt.toISOString(),
+      correlationId: entry.correlationId ?? undefined,
     });
   }
 }

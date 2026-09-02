@@ -39,6 +39,9 @@ export class OutboxEntity {
   @Column({ type: 'text', nullable: true })
   lastError: string | null;
 
+  @Column({ type: 'varchar', nullable: true })
+  correlationId: string | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   processedAt: Date | null;
 
