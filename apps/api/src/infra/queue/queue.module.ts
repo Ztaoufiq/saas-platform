@@ -6,14 +6,13 @@ import { AUDIT_GATEWAY } from '../../core/application/ports/audit-gateway';
 import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
 import { EMAIL_QUEUE } from '../../core/application/ports/email-queue';
 import { EMAIL_SENDER } from '../../core/application/ports/email-sender';
+import { createEmailSender } from '../email/email-sender.factory';
 import { OutboxPublisher } from '../outbox/outbox-publisher';
 import { OutboxRelayProcessor } from '../outbox/outbox-relay.processor';
-import { LoggerEmailSender } from '../email/logger-email.sender';
-import { SmtpEmailSender } from '../email/smtp-email.sender';
-import { AuditProcessor } from './audit.processor';
 import { BullMqAuditGateway } from './audit.gateway';
+import { buildBullRootOptions } from './bullmq-root-options';
+import { createConsumerWorkerProviders } from './consumer-workers';
 import { BullMqEventFanout } from './domain-event.fanout';
-import { EmailProcessor } from './email.processor';
 import { BullMqEmailQueue } from './email.queue';
 import { EventsProcessor } from './events.processor';
 
@@ -22,12 +21,7 @@ import { EventsProcessor } from './events.processor';
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get<string>('redis.host', 'localhost'),
-          port: config.get<number>('redis.port', 6379),
-        },
-      }),
+      useFactory: (config: ConfigService) => buildBullRootOptions(config),
     }),
     BullModule.registerQueue({ name: QUEUES.AUDIT }),
     BullModule.registerQueue({ name: QUEUES.EMAIL }),
@@ -36,8 +30,6 @@ import { EventsProcessor } from './events.processor';
     BullModule.registerQueue({ name: QUEUES.OUTBOX }),
   ],
   providers: [
-    AuditProcessor,
-    EmailProcessor,
     EventsProcessor,
     OutboxRelayProcessor,
     BullMqEventFanout,
@@ -45,16 +37,13 @@ import { EventsProcessor } from './events.processor';
     { provide: AUDIT_GATEWAY, useClass: BullMqAuditGateway },
     {
       provide: EMAIL_SENDER,
-      useFactory: (config: ConfigService) => {
-        const smtpHost = config.get<string>('email.smtp.host');
-        if (smtpHost) {
-          return new SmtpEmailSender(config);
-        }
-        return new LoggerEmailSender();
-      },
+      useFactory: (config: ConfigService) => createEmailSender(config),
       inject: [ConfigService],
     },
     { provide: DOMAIN_EVENT_PUBLISHER, useClass: OutboxPublisher },
+    // audit/email consuming workers: real WorkerHost only when WORKERS_ENABLED,
+    // otherwise a DisabledConsumerWorker so the HTTP API never boots them.
+    ...createConsumerWorkerProviders(),
   ],
   exports: [BullModule, EMAIL_QUEUE, AUDIT_GATEWAY, DOMAIN_EVENT_PUBLISHER],
 })
