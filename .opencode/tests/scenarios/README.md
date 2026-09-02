@@ -24,3 +24,4 @@ Chaque scénario suit le format :
 | Config CORS | `config-cors.md` | API (bootstrap) |
 | Garde OAuth2 non configuré | `oauth2-not-configured-503.md` | API (unit + e2e) |
 | Workflows n8n (CRUD, trigger, webhook, RBAC, SSRF) | `n8n-workflows.md` | API (unit + e2e) |
+| Distributed tracing (corrélation ID dans BullMQ) | `distributed-tracing-correlation-id.md` | API (unit) |
