@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
 import type { DomainEvent } from '../../core/application/ports/domain-event-publisher';
+import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
 import { EventsProcessor } from './events.processor';
 
 describe('EventsProcessor', () => {
@@ -16,7 +17,9 @@ describe('EventsProcessor', () => {
     getMetricsText: jest.fn(),
   };
 
-  const processor = new EventsProcessor(metrics);
+  const context = new AsyncLocalStorageCorrelationContext();
+
+  const processor = new EventsProcessor(metrics, context);
 
   const event: DomainEvent = {
     type: 'user.registered',
@@ -72,10 +75,37 @@ describe('EventsProcessor', () => {
   });
 
   it('increments failure metrics on error', async () => {
-    const failingProcessor = new EventsProcessor(metrics);
+    const failingProcessor = new EventsProcessor(metrics, context);
     const badJob = { data: undefined, id: 'bad' } as unknown as Job<DomainEvent>;
 
     await expect(failingProcessor.process(badJob)).rejects.toThrow();
     expect(metrics.recordJobFailed).toHaveBeenCalled();
+  });
+
+  it('seeds the correlation context and logs the correlationId from the job data', async () => {
+    let loggedArg: unknown;
+    let correlationContextDuringLog: string | undefined;
+    const loggerSpy = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation((arg: unknown) => {
+        loggedArg = arg;
+        correlationContextDuringLog = context.getCorrelationId();
+      });
+
+    const job = {
+      data: { ...event, correlationId: 'corr-events-job' },
+      id: 'job-corr',
+    } as Job<DomainEvent>;
+
+    await processor.process(job);
+
+    expect(correlationContextDuringLog).toBe('corr-events-job');
+    expect(loggedArg).toEqual(
+      expect.objectContaining({
+        message: 'Domain event processed',
+        correlationId: 'corr-events-job',
+      }),
+    );
+    loggerSpy.mockRestore();
   });
 });

@@ -3,6 +3,7 @@ import type { Job } from 'bullmq';
 import type { EmailMessage } from '../../core/application/ports/email-queue';
 import type { EmailSender } from '../../core/application/ports/email-sender';
 import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
+import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
 import { EmailProcessor } from './email.processor';
 
 describe('EmailProcessor', () => {
@@ -19,7 +20,9 @@ describe('EmailProcessor', () => {
     getMetricsText: jest.fn(),
   };
 
-  const processor = new EmailProcessor(emailSender, metrics);
+  const context = new AsyncLocalStorageCorrelationContext();
+
+  const processor = new EmailProcessor(emailSender, metrics, context);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -55,5 +58,36 @@ describe('EmailProcessor', () => {
     expect(metrics.categorizeError).toHaveBeenCalled();
     expect(metrics.recordJobFailed).toHaveBeenCalledWith('email', 'smtp_error');
     expect(metrics.recordEmailFailed).toHaveBeenCalledWith('smtp_error');
+  });
+
+  it('seeds the correlation context and logs the correlationId from the job data', async () => {
+    let capturedCorrelationId: string | undefined;
+    (emailSender.send as jest.Mock).mockImplementation(async () => {
+      capturedCorrelationId = context.getCorrelationId();
+    });
+    const loggerSpy = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const job = {
+      data: {
+        to: 'member@acme.test',
+        subject: 'Invitation',
+        text: 'Hello',
+        correlationId: 'corr-email-job',
+      },
+      id: 'job-1',
+    } as Job<EmailMessage & { correlationId?: string }>;
+
+    await processor.process(job);
+
+    expect(capturedCorrelationId).toBe('corr-email-job');
+    expect(loggerSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Email sent',
+        jobId: 'job-1',
+        correlationId: 'corr-email-job',
+      }),
+    );
+    loggerSpy.mockRestore();
   });
 });

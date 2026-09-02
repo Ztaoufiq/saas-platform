@@ -3,6 +3,7 @@ import type { MetricsCollector } from '../../core/application/ports/metrics-coll
 import type { N8nGateway } from '../../core/application/ports/n8n-gateway';
 import type { WorkflowRepository } from '../../core/application/ports/workflow.repository';
 import { Workflow } from '../../core/domain/workflow.entity';
+import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
 import { N8nWorkflowProcessor } from './n8n-workflow.processor';
 
 describe('N8nWorkflowProcessor', () => {
@@ -26,11 +27,13 @@ describe('N8nWorkflowProcessor', () => {
     categorizeError: jest.fn().mockReturnValue('unknown'),
     getMetricsText: jest.fn(),
   };
+  const context = new AsyncLocalStorageCorrelationContext();
 
   const processor = new N8nWorkflowProcessor(
     workflowRepository,
     n8nGateway,
     metrics,
+    context,
   );
 
   const event = {
@@ -171,5 +174,24 @@ describe('N8nWorkflowProcessor', () => {
 
     await expect(processor.process(job)).rejects.toThrow('DB error');
     expect(metrics.recordJobFailed).toHaveBeenCalled();
+  });
+
+  it('seeds the correlation context from the job data', async () => {
+    let capturedCorrelationId: string | undefined;
+    (workflowRepository.findActiveByEventType as jest.Mock).mockImplementation(
+      async () => {
+        capturedCorrelationId = context.getCorrelationId();
+        return [];
+      },
+    );
+
+    const job = {
+      data: { ...event, correlationId: 'corr-n8n-job' },
+      id: 'job-corr',
+    } as unknown as Job<typeof event>;
+
+    await processor.process(job);
+
+    expect(capturedCorrelationId).toBe('corr-n8n-job');
   });
 });
