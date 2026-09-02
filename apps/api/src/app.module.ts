@@ -22,6 +22,7 @@ import {
   redisConfig,
   stripeConfig,
   throttleConfig,
+  workersConfig,
 } from './config/configuration';
 import { validateConfig } from './config/env.validation';
 import { RedisCacheModule } from './infra/cache/redis-cache.module';
@@ -74,6 +75,7 @@ import { UsersModule } from './modules/users/users.module';
         monitoringConfig,
         stripeConfig,
         n8nConfig,
+        workersConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({

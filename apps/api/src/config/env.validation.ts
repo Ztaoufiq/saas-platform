@@ -136,6 +136,21 @@ export class EnvironmentVariables {
   @Transform(({ value }) => Number(value))
   THROTTLE_LIMIT: number = 100;
 
+  // Workers — when false, audit/email queue consumers are disabled inside the
+  // HTTP API (the dedicated worker process, `npm run start:worker`, handles
+  // them instead). Default true keeps the current monolith behavior.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  WORKERS_ENABLED: boolean = true;
+
   // Email (SMTP) — optional; if SMTP_HOST is empty the stub sender (logger) is used
   @IsOptional()
   @IsString()

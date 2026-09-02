@@ -108,8 +108,33 @@ describe('validateConfig', () => {
     ).toThrow('Configuration invalide');
   });
 
-  it('accepts supported TRUST_PROXY shapes', () => {
-    const validValues = [
+  it('treats WORKERS_ENABLED as optional and defaults to true', () => {
+    const validated = validateConfig(withoutKey(validConfig, 'WORKERS_ENABLED'));
+
+    expect(validated.WORKERS_ENABLED).toBe(true);
+  });
+
+  it('parses WORKERS_ENABLED booleans', () => {
+    const disabled = validateConfig({
+      ...validConfig,
+      WORKERS_ENABLED: 'False',
+    });
+    const enabled = validateConfig({
+      ...validConfig,
+      WORKERS_ENABLED: 'true',
+    });
+
+    expect(disabled.WORKERS_ENABLED).toBe(false);
+    expect(enabled.WORKERS_ENABLED).toBe(true);
+  });
+
+  it('rejects invalid WORKERS_ENABLED values', () => {
+    expect(() =>
+      validateConfig({ ...validConfig, WORKERS_ENABLED: 'maybe' }),
+    ).toThrow('Configuration invalide');
+  });
+
+  it('accepts supported TRUST_PROXY shapes', () => {    const validValues = [
       '10',
       'true',
       'false',

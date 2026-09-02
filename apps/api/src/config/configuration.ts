@@ -80,6 +80,12 @@ export const n8nConfig = registerAs('n8n', () => ({
   webhookSecret: process.env.N8N_WEBHOOK_SECRET ?? '',
 }));
 
+export const workersConfig = registerAs('workers', () => ({
+  // WORKERS_ENABLED=false moves audit/email consumption to the dedicated
+  // worker process (npm run start:worker); the HTTP API keeps enqueuing.
+  enabled: (process.env.WORKERS_ENABLED ?? 'true') !== 'false',
+}));
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(
