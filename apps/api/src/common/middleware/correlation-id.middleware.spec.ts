@@ -1,8 +1,13 @@
 import type { Request, Response, NextFunction } from 'express';
-import { CORRELATION_ID_HEADER, CorrelationIdMiddleware } from './correlation-id.middleware';
+import { AsyncLocalStorageCorrelationContext } from '../../infra/correlation/async-local-storage-correlation-context';
+import {
+  CORRELATION_ID_HEADER,
+  CorrelationIdMiddleware,
+} from './correlation-id.middleware';
 
 describe('CorrelationIdMiddleware', () => {
-  const middleware = new CorrelationIdMiddleware();
+  const correlationContext = new AsyncLocalStorageCorrelationContext();
+  const middleware = new CorrelationIdMiddleware(correlationContext);
 
   it('generates a correlation ID when none is provided', () => {
     const req = { headers: {} } as unknown as Request;
@@ -55,5 +60,35 @@ describe('CorrelationIdMiddleware', () => {
       CORRELATION_ID_HEADER,
       expect.any(String),
     );
+  });
+
+  it('propagates the correlation ID into the request async context', () => {
+    const req = { headers: {} } as unknown as Request;
+    const res = { setHeader: jest.fn() } as unknown as Response;
+    let capturedCorrelationId: string | undefined;
+    const next = jest.fn(() => {
+      capturedCorrelationId = correlationContext.getCorrelationId();
+    }) as NextFunction;
+
+    middleware.use(req, res, next);
+
+    const reqRecord = req as unknown as Record<string, unknown>;
+    expect(capturedCorrelationId).toBe(reqRecord['correlationId']);
+  });
+
+  it('propagates an incoming correlation ID without generating a new one', () => {
+    const existingId = 'incoming-correlation';
+    const req = {
+      headers: { [CORRELATION_ID_HEADER]: existingId },
+    } as unknown as Request;
+    const res = { setHeader: jest.fn() } as unknown as Response;
+    let capturedCorrelationId: string | undefined;
+    const next = jest.fn(() => {
+      capturedCorrelationId = correlationContext.getCorrelationId();
+    }) as NextFunction;
+
+    middleware.use(req, res, next);
+
+    expect(capturedCorrelationId).toBe(existingId);
   });
 });

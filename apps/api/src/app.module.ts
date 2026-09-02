@@ -25,6 +25,7 @@ import {
 } from './config/configuration';
 import { validateConfig } from './config/env.validation';
 import { RedisCacheModule } from './infra/cache/redis-cache.module';
+import { CorrelationModule } from './infra/correlation/correlation.module';
 import { PersistenceModule } from './infra/persistence/persistence.module';
 import { QueueModule } from './infra/queue/queue.module';
 import { MetricsModule } from './modules/monitoring/metrics.module';
@@ -82,6 +83,7 @@ import { UsersModule } from './modules/users/users.module';
     PersistenceModule,
     QueueModule,
     RedisCacheModule,
+    CorrelationModule,
     AuthModule,
     HealthModule,
     MetricsModule,
