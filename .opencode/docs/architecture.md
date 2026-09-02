@@ -112,6 +112,17 @@
   le contexte depuis `job.data.correlationId` ⇒ traçage continu HTTP → outbox →
   relay → workers (prérequis pour le débogage multi-services).
 
+## Workers consommables en process séparé
+
+- `WorkerModule` (`infra/workers/`) + bootstrap `worker.ts`
+  (`npm run start:worker`) ne consomme QUE les files `audit` et `email`.
+- Flag `WORKERS_ENABLED` (défaut `true` = workers dans l'API HTTP ;
+  `false` = process dédié, l'API continue d'ENQUEUER via `EMAIL_QUEUE` /
+  `AUDIT_GATEWAY`).
+- Helpers DRY partagés avec `QueueModule` : `bullmq-root-options.ts`
+  (config Redis BullMQ) + `email-sender.factory.ts` (SMTP/Logger).
+- Graceful shutdown (SIGTERM/SIGINT), `dist/worker.js` produit par le build.
+
 ## Déploiement (production)
 
 - CI : GitLab CI → lint, typecheck, test, build, images Docker (ECR).

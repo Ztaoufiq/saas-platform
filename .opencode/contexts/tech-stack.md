@@ -55,6 +55,11 @@
 - **Logging structuré** : Pino + correlation IDs (`x-correlation-id`), PII
   masking (voir « Observabilité distribuée » ci-dessus pour la propagation
   dans BullMQ).
+- **Workers en process séparé** : `WorkerModule` (`infra/workers/`) + bootstrap
+  `worker.ts` (`npm run start:worker`) consommant uniquement les files `audit`
+  et `email` ; flag `WORKERS_ENABLED` (défaut true = dans l'API HTTP, false =
+  process dédié) ; helpers DRY (config Redis + factory `EMAIL_SENDER`
+  partagés avec `QueueModule`).
 - Préfixe API : `/api/v1` ; Swagger sur `/api/docs`.
 
 ## Persistance & concepts clés

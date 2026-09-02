@@ -48,6 +48,7 @@ cd apps/web && npm test
 │   │       │   ├── persistence/      #   TypeORM (PostgreSQL), Mongoose (MongoDB), transaction
 │   │       │   ├── outbox/           #   OutboxRelayProcessor (fan-out events + n8n)
 │   │       │   ├── correlation/      #   CorrelationContext (ALS) — ID de corrélation distribué
+│   │       │   ├── workers/          #   WorkerModule (audit + email en process dédié)
 │   │       │   ├── cache/            #   Redis, OAuth exchange, refresh tokens
 │   │       │   ├── queue/            #   BullMQ (audit, email, events, billing, n8n, outbox)
 │   │       │   ├── auth/             #   JWT strategy, OAuth2 client
@@ -201,6 +202,8 @@ cd apps/web && npm test
 | `apps/api/src/core/domain/outbox-entry.entity.ts` | Entité `OutboxEntry` (PostgreSQL) |
 | `apps/api/src/core/application/ports/correlation-context.ts` | Port `CorrelationContext` (framework-free) — ID de corrélation distribué |
 | `apps/api/src/infra/correlation/correlation.module.ts` | Module global de corrélation (ALS) |
+| `apps/api/src/infra/workers/worker.module.ts` | `WorkerModule` — consume audit + email en process dédié |
+| `apps/api/src/worker.ts` | Bootstrap worker (npm run start:worker, sans HTTP) |
 | `apps/web/src/lib/api.ts` | Client API (apiFetch, ApiError, fetchCurrentUser) |
 | `apps/web/src/lib/auth.ts` | Noms des cookies |
 | `.opencode/context.md`, `.opencode/contexts/*.md`, `.opencode/docs/architecture.md` | Vue d'ensemble de l'architecture (à lire en début de session) |

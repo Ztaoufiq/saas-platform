@@ -79,6 +79,11 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   BullMQ (ports `CorrelationContext` core/ framework-free + implémentation
   ALS dans `infra/correlation/`), source de vérité durable dans la table
   `outbox` (colonne `correlationId`) reseedée par le relay et les workers.
+- **Workers consommables en process séparé** : `WorkerModule` (`infra/workers/`)
+  + bootstrap `worker.ts` (`npm run start:worker`) consommant uniquement les
+  files `audit` et `email` ; flag `WORKERS_ENABLED` (défaut true = dans l'API
+  HTTP, false = process dédié) ; helpers DRY (config Redis + factory
+  `EMAIL_SENDER` partagées avec `QueueModule`).
 - **Validation** : DTOs class-validator (whitelist), `ValidationPipe` global,
   filtrage multi-tenant dans tous les repositories.
 
@@ -89,7 +94,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 - BFF : route handlers `apps/web/src/app/api/*`.
 
 ### Tests
-- **API** : 58 suites / 272 tests (Jest). **E2E** : 10 suites / 90 tests
+- **API** : 62 suites / 295 tests (Jest). **E2E** : 10 suites / 90 tests
   (supertest, nécessite DB). **Web** : 10 suites / 64 tests (Vitest).
 - e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
   en réel quand DB dispo.
