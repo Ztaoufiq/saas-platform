@@ -16,6 +16,7 @@ import type { SubscriptionRepository } from '../../core/application/ports/subscr
 import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
 import type { TransactionManager } from '../../core/application/ports/transaction-manager';
 import { CreateInvoiceUseCase } from '../../core/application/use-cases/create-invoice.use-case';
+import { CreateSubscriptionUseCase } from '../../core/application/use-cases/create-subscription.use-case';
 import { GetInvoiceUseCase } from '../../core/application/use-cases/get-invoice.use-case';
 import { HandleStripeWebhookUseCase } from '../../core/application/use-cases/handle-stripe-webhook.use-case';
 import { ListInvoicesUseCase } from '../../core/application/use-cases/list-invoices.use-case';
@@ -65,6 +66,30 @@ import {
         AUDIT_GATEWAY,
         DOMAIN_EVENT_PUBLISHER,
         TRANSACTION_MANAGER,
+      ],
+    },
+    {
+      provide: CreateSubscriptionUseCase,
+      useFactory: (
+        repo: SubscriptionRepository,
+        events: DomainEventPublisher,
+        audit: AuditGateway,
+        tx: TransactionManager,
+        logger: LoggerPort,
+      ) =>
+        new CreateSubscriptionUseCase(
+          repo,
+          events,
+          audit,
+          tx,
+          logger,
+        ),
+      inject: [
+        SUBSCRIPTION_REPOSITORY,
+        DOMAIN_EVENT_PUBLISHER,
+        AUDIT_GATEWAY,
+        TRANSACTION_MANAGER,
+        LOGGER_PORT,
       ],
     },
     {

@@ -14,6 +14,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { TenantGuard } from '../../common/tenancy/tenant.guard';
 import { CreateInvoiceUseCase } from '../../core/application/use-cases/create-invoice.use-case';
+import { CreateSubscriptionUseCase } from '../../core/application/use-cases/create-subscription.use-case';
 import { GetInvoiceUseCase } from '../../core/application/use-cases/get-invoice.use-case';
 import { HandleStripeWebhookUseCase } from '../../core/application/use-cases/handle-stripe-webhook.use-case';
 import { ListInvoicesUseCase } from '../../core/application/use-cases/list-invoices.use-case';
@@ -22,6 +23,7 @@ import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator'
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { StripeWebhookGuard } from '../../infra/payment/stripe-webhook.guard';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
+import { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
 
 @ApiTags('billing')
@@ -32,6 +34,7 @@ export class BillingController {
     private readonly listInvoices: ListInvoicesUseCase,
     private readonly getInvoice: GetInvoiceUseCase,
     private readonly handleStripeWebhook: HandleStripeWebhookUseCase,
+    private readonly createSubscriptionUseCase: CreateSubscriptionUseCase,
   ) {}
 
   @Post('invoices')
@@ -45,6 +48,21 @@ export class BillingController {
       currency: dto.currency,
       description: dto.description,
       customerEmail: dto.customerEmail,
+    });
+  }
+
+  @Post('subscriptions')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, TenantGuard)
+  createSubscription(
+    @Body() dto: CreateSubscriptionDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.createSubscriptionUseCase.execute({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      stripeCustomerId: dto.stripeCustomerId,
+      planId: dto.planId,
     });
   }
 
