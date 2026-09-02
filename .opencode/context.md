@@ -43,7 +43,13 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   remove/invite.
 - **Projects** (`projects`) : CRUD, slug unique par tenant, audit.
 - **Facturation** (`billing`) : entités `Invoice`/`Subscription`, webhook
-  Stripe (`StripeWebhookGuard` HMAC).
+  Stripe (`StripeWebhookGuard` HMAC). Contrat partitionné dans
+  `packages/shared` (`types/billing.ts`, `types/billing-events.ts`) — source de
+  vérité unique des enums/types/événements, ré-exportée par `core/domain`. Le
+  webhook est un producteur d'événements outbox complet (`invoice.created/paid/
+  failed`, `subscription.created/updated/deleted`, atomiques dans
+  `runInTransaction`) ; gestion subscriptions réelle via `POST /billing/
+  subscriptions` (`CreateSubscriptionUseCase`).
 - **Analytics** (`analytics`) : 4 endpoints (tenant metrics, platform overview
   avec RBAC owner/admin, activity, trends) — SQL + agrégation MongoDB audit.
 - **n8n** (`n8n`) : workflows d'automatisation configurés par tenant,
