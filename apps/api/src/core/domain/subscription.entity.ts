@@ -1,13 +1,14 @@
+import {
+  SubscriptionStatus,
+  type SubscriptionId,
+} from '@saas/shared';
 import { TenantId } from './tenant.entity';
 
-export type SubscriptionId = string;
-
-export enum SubscriptionStatus {
-  ACTIVE = 'active',
-  PAST_DUE = 'past_due',
-  CANCELLED = 'cancelled',
-  INCOMPLETE = 'incomplete',
-}
+// Re-exported so existing consumers (ports, use cases) keep importing these
+// names from the domain layer without code changes. The single source of
+// truth for value types is `@saas/shared`.
+export type { SubscriptionId };
+export { SubscriptionStatus };
 
 export class Subscription {
   private constructor(

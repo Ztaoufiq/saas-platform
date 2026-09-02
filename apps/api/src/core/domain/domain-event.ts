@@ -1,11 +1,10 @@
+import { BILLING_EVENT_TYPES } from '@saas/shared';
 import type { TenantId } from './tenant.entity';
 
 export const DOMAIN_EVENT_TYPES = {
   USER_REGISTERED: 'user.registered',
   PROJECT_CREATED: 'project.created',
-  INVOICE_CREATED: 'invoice.created',
-  INVOICE_PAID: 'invoice.paid',
-  SUBSCRIPTION_CREATED: 'subscription.created',
+  ...BILLING_EVENT_TYPES,
 } as const;
 
 export type DomainEventType =

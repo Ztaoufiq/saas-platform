@@ -125,6 +125,13 @@ describe('HandleStripeWebhookUseCase', () => {
     expect(invoiceRepository.updateStatus).toHaveBeenCalledWith(
       expect.objectContaining({ status: InvoiceStatus.FAILED }),
     );
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'invoice.failed',
+        tenantId: 'tenant-1',
+        payload: { invoiceId: 'inv-2', stripeInvoiceId: 'inv_stripe_456' },
+      }),
+    );
   });
 
   it('processes customer.subscription.updated event', async () => {
@@ -160,6 +167,49 @@ describe('HandleStripeWebhookUseCase', () => {
     expect(result.processed).toBe(true);
     expect(subscriptionRepository.updateStatus).toHaveBeenCalledWith(
       expect.objectContaining({ status: SubscriptionStatus.ACTIVE }),
+    );
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'subscription.updated',
+        tenantId: 'tenant-1',
+        payload: { subscriptionId: 'sub-1', status: SubscriptionStatus.ACTIVE },
+      }),
+    );
+  });
+
+  it('processes customer.subscription.deleted event', async () => {
+    const subscription = Subscription.create({
+      id: 'sub-2',
+      tenantId: 'tenant-1',
+      planId: 'pro',
+      stripeSubscriptionId: 'sub_stripe_456',
+    });
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'customer.subscription.deleted',
+      data: { object: { id: 'sub_stripe_456' } },
+    });
+    (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
+      subscription,
+    );
+    (subscriptionRepository.updateStatus as jest.Mock).mockResolvedValue(
+      subscription,
+    );
+
+    const result = await useCase.execute({
+      payload: 'body',
+      signature: 'sig',
+    });
+
+    expect(result.processed).toBe(true);
+    expect(subscriptionRepository.updateStatus).toHaveBeenCalledWith(
+      expect.objectContaining({ status: SubscriptionStatus.CANCELLED }),
+    );
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'subscription.deleted',
+        tenantId: 'tenant-1',
+        payload: { subscriptionId: 'sub-2' },
+      }),
     );
   });
 

@@ -1,3 +1,9 @@
+import type {
+  InvoiceFailedPayload,
+  InvoicePaidPayload,
+  SubscriptionDeletedPayload,
+  SubscriptionUpdatedPayload,
+} from '@saas/shared';
 import { InvoiceStatus } from '../../domain/invoice.entity';
 import { SubscriptionStatus } from '../../domain/subscription.entity';
 import { PaymentFailedError } from '../../errors/payment-failed.error';
@@ -87,11 +93,13 @@ export class HandleStripeWebhookUseCase {
         paidAt: new Date(),
       });
 
+      const payload: InvoicePaidPayload = { invoiceId: invoice.id, stripeInvoiceId };
+
       await this.domainEventPublisher.publish({
         type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
         tenantId: invoice.tenantId,
         occurredAt: new Date().toISOString(),
-        payload: { invoiceId: invoice.id, stripeInvoiceId },
+        payload: payload as unknown as Record<string, unknown>,
       });
     });
   }
@@ -110,12 +118,23 @@ export class HandleStripeWebhookUseCase {
       return;
     }
 
-    await this.invoiceRepository.updateStatus({
-      tenantId: invoice.tenantId,
-      id: invoice.id,
-      status: InvoiceStatus.FAILED,
-      stripeInvoiceId,
-      paidAt: null,
+    await this.transactionManager.runInTransaction(async () => {
+      await this.invoiceRepository.updateStatus({
+        tenantId: invoice.tenantId,
+        id: invoice.id,
+        status: InvoiceStatus.FAILED,
+        stripeInvoiceId,
+        paidAt: null,
+      });
+
+      const payload: InvoiceFailedPayload = { invoiceId: invoice.id, stripeInvoiceId };
+
+      await this.domainEventPublisher.publish({
+        type: DOMAIN_EVENT_TYPES.INVOICE_FAILED,
+        tenantId: invoice.tenantId,
+        occurredAt: new Date().toISOString(),
+        payload: payload as unknown as Record<string, unknown>,
+      });
     });
   }
 
@@ -150,12 +169,28 @@ export class HandleStripeWebhookUseCase {
       incomplete: SubscriptionStatus.INCOMPLETE,
     };
 
-    await this.subscriptionRepository.updateStatus({
-      tenantId: subscription.tenantId,
-      id: subscription.id,
-      status: statusMap[status] ?? SubscriptionStatus.INCOMPLETE,
-      currentPeriodStart: periodStart,
-      currentPeriodEnd: periodEnd,
+    const resolvedStatus = statusMap[status] ?? SubscriptionStatus.INCOMPLETE;
+
+    await this.transactionManager.runInTransaction(async () => {
+      await this.subscriptionRepository.updateStatus({
+        tenantId: subscription.tenantId,
+        id: subscription.id,
+        status: resolvedStatus,
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+      });
+
+      const payload: SubscriptionUpdatedPayload = {
+        subscriptionId: subscription.id,
+        status: resolvedStatus,
+      };
+
+      await this.domainEventPublisher.publish({
+        type: DOMAIN_EVENT_TYPES.SUBSCRIPTION_UPDATED,
+        tenantId: subscription.tenantId,
+        occurredAt: new Date().toISOString(),
+        payload: payload as unknown as Record<string, unknown>,
+      });
     });
   }
 
@@ -175,12 +210,25 @@ export class HandleStripeWebhookUseCase {
       return;
     }
 
-    await this.subscriptionRepository.updateStatus({
-      tenantId: subscription.tenantId,
-      id: subscription.id,
-      status: SubscriptionStatus.CANCELLED,
-      currentPeriodStart: null,
-      currentPeriodEnd: null,
+    await this.transactionManager.runInTransaction(async () => {
+      await this.subscriptionRepository.updateStatus({
+        tenantId: subscription.tenantId,
+        id: subscription.id,
+        status: SubscriptionStatus.CANCELLED,
+        currentPeriodStart: null,
+        currentPeriodEnd: null,
+      });
+
+      const payload: SubscriptionDeletedPayload = {
+        subscriptionId: subscription.id,
+      };
+
+      await this.domainEventPublisher.publish({
+        type: DOMAIN_EVENT_TYPES.SUBSCRIPTION_DELETED,
+        tenantId: subscription.tenantId,
+        occurredAt: new Date().toISOString(),
+        payload: payload as unknown as Record<string, unknown>,
+      });
     });
   }
 }
