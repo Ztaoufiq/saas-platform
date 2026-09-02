@@ -451,3 +451,28 @@ chore(deps): update NestJS to v11
 - `feat/*` : branches de fonctionnalité
 - `fix/*` : branches de correction
 - Pas de commit direct sur `main` sans validation reviewer/tester
+
+### Découpage des commits (obligatoire)
+
+Ne **jamais** regrouper toutes les modifications d'une feature en un seul
+commit. Découper en **petits commits cohérents par couche de la Clean
+Architecture**, du centre vers la périphérie, puis docs/méta :
+
+1. `feat(core)` : domaines, value objects, ports/interfaces (`core/domain`,
+   `core/application/ports`).
+2. `feat(correlation|persistence|queue|...)` : adaptateurs `infra/` par
+   domaine technique (un commit par adaptateur/worker/migration).
+3. `feat(middleware|guards|app)` : câblage `common/` + composition roots
+   (`app.module.ts`) une fois qu'ils dépendent du port.
+4. `test(...)` / specs : rattachées au commit de la couche qu'elles testent
+   (pas de commit de tests isolé sauf refactor mineur).
+5. `docs(opencode)` : les fichiers `.opencode/` (contextes, règles,
+   cheatsheet, architecture, scénarios) dans un commit distinct.
+6. `chore(tasks)` : `.opencode/TASKS.md` (suivi + stats + journal) en dernier.
+
+Contraintes :
+- Chaque commit doit **compiler et rester cohérent** isolément (le port avant
+  ses consommateurs).
+- Ne pas mélanger responsabilités distinctes dans un même commit.
+- Porter les taux de test et stats exacts dans les messages (ex. `58 suites /
+  272 tests`).

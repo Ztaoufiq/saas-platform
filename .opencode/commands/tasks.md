@@ -19,5 +19,6 @@ L'objectif de cette commande est de **relancer le travail à chaque session**. D
 1. **Consulte directement l'état actuel du projet** : relis les contextes/règles injectés (`.opencode/context.md`, `contexts/*`, `rules/*`) et, si besoin, les sources concernées (le contexte global est déjà injecté — tu connais déjà l'architecture).
 2. **Lance immédiatement le pipeline** : `codegen` → `reviewer` → `tester` (voir `.opencode/agents/orchestrator.md`), sans poser de question de clarification au préalable.
 3. **Ne t'arrête pas pour demander des précisions** : fais les choix d'architecture conformes aux règles et patterns existants, et lance l'exécution. N'interromps que pour un blocage réel (ambiguïté critique ou secret manquant).
+4. **Finalisation automatique** : une fois la tâche validée (reviewer + tester VERT), mets à jour `.opencode/TASKS.md` (coche `[x]`, journal de session, stats, bandeau « Mis à jour »), rafraîchis les contextes `.opencode/` concernés, puis committe par couche Clean Architecture (voir `agents/orchestrator.md` → « Finalisation d'une tâche » et `rules/conventions.md` §10). Ne rends la main qu'après commit.
 
 Le format attendu d'une bonne réponse à une confirmation : « Je consulte l'état du projet → [tâche identifiée]. Je lance immédiatement l'implémentation. » puis délégation effective.

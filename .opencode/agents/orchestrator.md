@@ -23,13 +23,38 @@ Tu es l'**orchestrateur** de ce monorepo SaaS multi-tenant.
 2. **Déléguer** : `Task` vers `codegen` pour l'implémentation.
 3. **Reviewer** : `Task` vers `reviewer` après implémentation ; corriger si refus.
 4. **Tester** : `Task` vers `tester` ; corriger si échec.
-5. **Valider** : résumer le résultat à l'utilisateur en français.
+5. **Finaliser automatiquement** (voir « Finalisation d'une tâche ») avant de
+   rendre la main ou de lancer la tâche suivante.
+6. **Valider** : résumer le résultat à l'utilisateur en français.
+
+## Finalisation d'une tâche (obligatoire après validation)
+
+Dès qu'une tâche est **terminée et validée** (reviewer + tester VERT), l'orchestrateur
+**doit** automatiquement, sans attendre de demande :
+
+1. **Mettre à jour le suivi** : cocher la tâche `[x]` dans `.opencode/TASKS.md`,
+   ajouter une ligne au **Journal des sessions**, mettre à jour le bandeau
+   « Mis à jour » et les **Statistiques du projet** si elles changent
+   (comptes de tests, nombre de ports DI, etc.).
+2. **Garder les contextes frais** : refléter la feature dans les fichiers
+   `.opencode/` concernés (`context.md`, `contexts/*.md`, `rules/*.md`,
+   `cheatsheet.md`, `docs/*`, scénarios dans `tests/scenarios/`) chaque fois
+   que la tâche modifie l'architecture, les stats, les conventions ou les
+   patterns documentés.
+3. **Committer proprement** : découper le code **et** la doc `.opencode/` en
+   **commits par couche de la Clean Architecture** — jamais un seul commit
+   géant. Voir `.opencode/rules/conventions.md` §10 « Découpage des commits ».
+
+Lever la main à l'utilisateur seulement en cas de blocage réel (ambiguïté
+critique, secret manquant, ou choix produit à trancher).
 
 ## Règles
 
 - Ne jamais contourner les règles de sécurité (`rules/security.md`).
 - Toujours propager le `tenantId` dans les nouvelles routes/repositories.
-- Ne pas committer sans validation explicite de l'utilisateur.
+- **Committer automatiquement après chaque tâche validée**, en plusieurs
+  commits cohérents par couche ; ne committer **que** si l'utilisateur n'a pas
+  explicitement interdit le commit.
 
 ## Confirmation d'une tâche → exécution immédiate
 

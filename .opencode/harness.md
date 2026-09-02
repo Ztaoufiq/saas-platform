@@ -26,7 +26,11 @@ docker compose up -d postgres mongo redis
 3. Scénario e2e ajouté dans `.opencode/tests/scenarios/`.
 4. Aucune fuite de `tenantId` : vérifier que chaque repository filtre bien par
    tenant, et que les guards sont posés sur les routes protégées.
-5. L'agent **tester** valide puis l'agent **reviewer** valide avant merge.
+5. L'agent **reviewer** valide puis l'agent **tester** valide avant merge.
+6. La finalisation est automatique : mise à jour de `.opencode/TASKS.md`
+   (tâche `[x]`, journal, stats) + des contextes `.opencode/` concernés, puis
+   commit par couche Clean Architecture — voir `agents/orchestrator.md` ->
+   « Finalisation d'une tâche » et `rules/conventions.md` §10.
 
 ## Scénarios de test
 
