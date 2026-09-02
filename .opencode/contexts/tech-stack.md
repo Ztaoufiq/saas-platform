@@ -36,6 +36,12 @@
   (queue `outbox`, `FOR UPDATE SKIP LOCKED`, dead-letter) → fan-out `events` +
   `n8n`. Atomicité entité + outbox via le port `TransactionManager`
   (AsyncLocalStorage, repos TypeORM résolvent l'`EntityManager` ambiant).
+- **Observabilité distribuée** : port `CorrelationContext` (core/,
+  framework-free) + implémentation ALS dans `infra/correlation/`
+  (`AsyncLocalStorageCorrelationContext`, `CorrelationModule` global).
+  Le correlation ID (header `x-correlation-id`) est propagé dans les jobs
+  BullMQ (audit, email, events, n8n), persiste dans la table `outbox`
+  (colonne `correlationId`), et est reseedé par le relay et les processors.
 - **Événements domaine** : `core/domain/domain-event.ts` — `user.registered`,
   `project.created`, `invoice.created`, `invoice.paid`, `subscription.created`.
 - **Analytics** : port `AnalyticsService` + adapter SQL + agrégation MongoDB,
@@ -47,14 +53,15 @@
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
   `THROTTLE_ENABLED`, `TRUST_PROXY` pour les proxies).
 - **Logging structuré** : Pino + correlation IDs (`x-correlation-id`), PII
-  masking.
+  masking (voir « Observabilité distribuée » ci-dessus pour la propagation
+  dans BullMQ).
 - Préfixe API : `/api/v1` ; Swagger sur `/api/docs`.
 
 ## Persistance & concepts clés
 
 - **Migrations TypeORM versionnées** (`synchronize: false`) : initial, billing,
-  n8n workflows, outbox, index performance — exécutables via
-  `npm run migration:run`.
+  n8n workflows, outbox, index performance, outbox correlationId —
+  exécutables via `npm run migration:run`.
 - **Pagination curseur** (keyset `(createdAt,id)`) sur users/projects/invoices/
   workflows via `core/application/ports/pagination.ts` + codec base64url.
 - **Multi-tenant** : `tenantId` propagé (JWT, header `x-tenant-id`,

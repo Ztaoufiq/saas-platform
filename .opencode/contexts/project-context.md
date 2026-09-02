@@ -28,6 +28,11 @@ utilisateurs, données et paramètres, isolés des autres tenants.
   déclenchés par les événements domaine via la file `n8n`, webhook callback
   (guard fail-closed, SSRF-safe).
 - **Monitoring** : métriques Prometheus (HTTP, BullMQ, business, health).
+- **Observabilité distribuée** : correlation IDs propagés dans les jobs
+  BullMQ et persistés dans la table `outbox` (colonne `correlationId`), via
+  le port `CorrelationContext` (core/) et une implémentation AsyncLocalStorage
+  (infra/) — source de vérité du traçage traversant la chaîne HTTP → outbox →
+  relay → workers.
 
 ## Contraintes métier
 

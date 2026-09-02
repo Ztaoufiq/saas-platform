@@ -101,6 +101,17 @@
 - Poste d'entrée de secours : webhook callback `POST /n8n/webhook` avec guard
   fail-closed (HMAC constant-time) + validateur SSRF (`isSafeWebhookUrl`).
 
+## Observabilité distribuée (correlation IDs)
+
+- Port `CorrelationContext` (core/, framework-free) + implémentation
+  `AsyncLocalStorageCorrelationContext` (`infra/correlation/`, module global).
+- Le correlation ID (header `x-correlation-id`) est capté par le middleware,
+  propagé dans les jobs BullMQ (audit, email, events, n8n) et persisté dans la
+  table `outbox` (colonne `correlationId`) — source de vérité durable.
+- Le relay outbox reseed l'ALS avant le fan-out et les processors restaturent
+  le contexte depuis `job.data.correlationId` ⇒ traçage continu HTTP → outbox →
+  relay → workers (prérequis pour le débogage multi-services).
+
 ## Déploiement (production)
 
 - CI : GitLab CI → lint, typecheck, test, build, images Docker (ECR).
