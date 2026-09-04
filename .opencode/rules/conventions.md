@@ -233,7 +233,7 @@ export class CreateInvoiceDto {
 ```typescript
 // src/app/api/invoices/route.ts
 import { NextRequest, NextResponse } from 'next/server';
-import { ApiError } from '@/lib/api';
+import { handleApiError } from '@/lib/route-handler';
 import { createInvoice } from '@/lib/invoices';
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -253,16 +253,21 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     await createInvoice(payload);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    if (error instanceof ApiError) {
-      return NextResponse.json(
-        { error: error.status === 401 ? 'non authentifié' : error.message },
-        { status: error.status },
-      );
-    }
-    return NextResponse.json({ error: 'Erreur interne du serveur' }, { status: 500 });
+    return handleApiError(error);
   }
 }
 ```
+
+### Helpers BFF partagés (edge consolidé)
+
+- `src/lib/api-config.ts` : `apiBaseUrl()` (URL API) et `apiUrl(path)` (concaténation
+  normalisée des slashes) — source de vérité depuis `API_PREFIX`/`API_VERSION` de
+  `@saas/shared` (override `NEXT_PUBLIC_API_URL`, chaîne vide → fallback).
+- `src/lib/route-handler.ts` : `handleApiError(error)` — mapping DRY `ApiError` → HTTP
+  (401 = « non authentifié », autre statut = message, inconnu = 500 « Erreur
+  interne du serveur »). Utilisé par tous les route handlers members/projects.
+- Les route handlers auth (exchange/refresh) ont une gestion d'erreur dédiée
+  (cookies de session) — ne pas les forcer dans `handleApiError`.
 
 ### Lib associée
 

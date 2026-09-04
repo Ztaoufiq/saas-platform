@@ -205,6 +205,8 @@ cd apps/web && npm test
 | `apps/api/src/infra/workers/worker.module.ts` | `WorkerModule` — consume audit + email en process dédié |
 | `apps/api/src/worker.ts` | Bootstrap worker (npm run start:worker, sans HTTP) |
 | `apps/web/src/lib/api.ts` | Client API (apiFetch, ApiError, fetchCurrentUser) |
+| `apps/web/src/lib/api-config.ts` | URL API centralisée (`apiBaseUrl`/`apiUrl` depuis `@saas/shared`) |
+| `apps/web/src/lib/route-handler.ts` | Mapping d'erreur BFF DRY (`handleApiError` pour tous les route handlers) |
 | `apps/web/src/lib/auth.ts` | Noms des cookies |
 | `.opencode/context.md`, `.opencode/contexts/*.md`, `.opencode/docs/architecture.md` | Vue d'ensemble de l'architecture (à lire en début de session) |
 | `.opencode/TASKS.md` | Suivi des tâches |

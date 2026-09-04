@@ -243,7 +243,7 @@ curl -H "Authorization: Bearer $JWT_TENANT_A" \
 | **Code** | Domain entities | 7 (+ événements domaine) |
 | **Code** | Tests unitaires (API) | 251 (55 suites) |
 | **Code** | Tests e2e (API) | 90 (10 suites) |
-| **Code** | Tests web (Vitest) | 64 (10 suites) |
+| **Code** | Tests web (Vitest) | 75 (13 suites) |
 | **Config** | Fichiers OpenCode | 28 |
 | **Frontend** | Pages Next.js | 6 |
 | **API** | Controllers | 10 |

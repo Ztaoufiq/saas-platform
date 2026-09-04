@@ -14,6 +14,11 @@
 ```
 
 - **Frontend** : Next.js 15 App Router, React 19, BFF via route handlers.
+- **API Gateway (feuille de route)** : matérialisée par le BFF Next.js comme
+  edge naturel consolidé — helpers `lib/api-config.ts` (`apiBaseUrl`/`apiUrl`
+  depuis `@saas/shared`) et `lib/route-handler.ts` (`handleApiError` DRY) pour
+  tous les route handlers ; pas de gateway dédiée tant qu'aucun driver
+  d'extraction de services n'existe.
 - **Backend** : NestJS 11 en Clean Architecture (monolithe modulaire).
 - **Persistance** : PostgreSQL (relationnel), MongoDB (audit/agrégations),
   Redis (cache + files BullMQ).

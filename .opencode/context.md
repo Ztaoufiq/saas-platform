@@ -97,10 +97,12 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 - Next.js 15 App Router, React 19, TypeScript strict.
 - Pages : login, OAuth callback, dashboard, members, projects.
 - Cookie `access_token` (httpOnly) + `tenant_id` → header `x-tenant-id`.
-- BFF : route handlers `apps/web/src/app/api/*`.
+- BFF : route handlers `apps/web/src/app/api/*` — edge naturel consolidé
+  (helpers `lib/api-config.ts` `apiBaseUrl`/`apiUrl` depuis `@saas/shared`,
+  `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
 - **API** : 62 suites / 295 tests (Jest). **E2E** : 10 suites / 90 tests
-  (supertest, nécessite DB). **Web** : 10 suites / 64 tests (Vitest).
+  (supertest, nécessite DB). **Web** : 13 suites / 75 tests (Vitest).
 - e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
   en réel quand DB dispo.
