@@ -242,9 +242,9 @@ _Statistiques re-vérifiées par comptage statique du code le 2026-08-30._
 | Controllers | 10 (auth, tenants, users, projects, billing, health, analytics, n8n, n8n-webhook, monitoring) |
 | Domain Entities | 6 (Tenant, User, Project, Invoice, Subscription, Workflow) |
 | Files BullMQ | 5 (audit, email, events, billing, n8n) |
-| Tests unitaires API | 50 suites / 216 tests |
-| Tests unitaires Web | 10 suites / 64 tests |
-| Tests e2e | 9 suites / 82 tests |
+| Tests unitaires API | 63 suites / 299 tests |
+| Tests unitaires Web | 13 suites / 75 tests |
+| Tests e2e | 11 suites / 90+ tests |
 | Frontend Pages | 6 (/, /login, /callback, /dashboard, /members, /projects) + `layout.tsx` |
 | API Route Handlers (BFF) | 6 (auth/exchange, auth/refresh, members/[id], members/[id]/invite, projects, projects/[id]) |
 
