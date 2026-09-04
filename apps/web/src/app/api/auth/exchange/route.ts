@@ -1,12 +1,11 @@
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
+import { apiUrl } from '@/lib/api-config';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
   TENANT_COOKIE,
 } from '@/lib/auth';
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
 interface ExchangeResponse {
   accessToken: string;
@@ -37,7 +36,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const response = await fetch(`${API_URL}/auth/exchange`, {
+  const response = await fetch(apiUrl('/auth/exchange'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),

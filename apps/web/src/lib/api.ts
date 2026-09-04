@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { ACCESS_TOKEN_COOKIE, TENANT_COOKIE } from './auth';
+import { apiUrl } from './api-config';
 
 export interface MeResponse {
   id: string;
@@ -18,10 +19,6 @@ export class ApiError extends Error {
   }
 }
 
-function apiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
-}
-
 export async function apiFetch<T>(
   path: string,
   init: RequestInit = {},
@@ -35,7 +32,7 @@ export async function apiFetch<T>(
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (tenantId) headers.set('x-tenant-id', tenantId);
 
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
+  const response = await fetch(apiUrl(path), {
     ...init,
     headers,
     cache: 'no-store',

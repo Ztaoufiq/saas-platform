@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ApiError } from '@/lib/api';
+import { handleApiError } from '@/lib/route-handler';
 import { inviteMember } from '@/lib/members';
 
 export async function POST(
@@ -12,20 +12,6 @@ export async function POST(
     await inviteMember(id);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    if (error instanceof ApiError) {
-      return NextResponse.json(
-        {
-          error:
-            error.status === 401
-              ? 'non authentifié'
-              : error.message,
-        },
-        { status: error.status },
-      );
-    }
-    return NextResponse.json(
-      { error: 'Erreur interne du serveur' },
-      { status: 500 },
-    );
+    return handleApiError(error);
   }
 }
