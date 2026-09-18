@@ -14,12 +14,20 @@ describe('TypeOrmOutboxRepository', () => {
   const update = jest.fn();
   const findOne = jest.fn();
 
+  const txManager = { createQueryBuilder } as {
+    createQueryBuilder: typeof createQueryBuilder;
+  };
+  const transaction = jest.fn(
+    async (fn: (em: typeof txManager) => Promise<unknown>) => fn(txManager),
+  );
+
   const typeormRepo = {
     save,
     find,
     createQueryBuilder,
     update,
     findOne,
+    manager: { transaction },
   } as unknown as Repository<OutboxEntity>;
 
   beforeEach(() => {
@@ -95,6 +103,7 @@ describe('TypeOrmOutboxRepository', () => {
         addOrderBy: jest.fn().mockReturnThis(),
         take: jest.fn().mockReturnThis(),
         setLock: jest.fn().mockReturnThis(),
+        setOnLocked: jest.fn().mockReturnThis(),
         getMany: jest.fn().mockResolvedValue([
           {
             id: 'entry-1',
@@ -115,7 +124,7 @@ describe('TypeOrmOutboxRepository', () => {
 
       const result = await repo.findPending(50, 5);
 
-      expect(createQueryBuilder).toHaveBeenCalledWith('outbox');
+      expect(createQueryBuilder).toHaveBeenCalledWith(OutboxEntity, 'outbox');
       expect(qb.where).toHaveBeenCalledWith('outbox.status = :status', {
         status: OutboxStatus.Pending,
       });
@@ -125,9 +134,9 @@ describe('TypeOrmOutboxRepository', () => {
       expect(qb.orderBy).toHaveBeenCalledWith('outbox.createdAt', 'ASC');
       expect(qb.addOrderBy).toHaveBeenCalledWith('outbox.id', 'ASC');
       expect(qb.take).toHaveBeenCalledWith(50);
-      expect(qb.setLock).toHaveBeenCalledWith('pessimistic_write', undefined, [
-        'skip locked',
-      ]);
+      expect(qb.setLock).toHaveBeenCalledWith('pessimistic_write');
+      expect(qb.setOnLocked).toHaveBeenCalledWith('skip_locked');
+      expect(transaction).toHaveBeenCalledTimes(1);
       expect(result).toHaveLength(1);
       expect(result[0]?.id).toBe('entry-1');
       expect(result[0]?.correlationId).toBe('corr-roundtrip');

@@ -34,24 +34,37 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
   /**
    * Atomically claims a batch of PENDING entries eligible for (re)delivery.
    *
+   * The claim runs inside a short, dedicated transaction: PostgreSQL requires
+   * an open transaction for a pessimistic `FOR UPDATE` lock. Only the locking
+   * SELECT is wrapped — processing, fan-out and the subsequent
+   * `markProcessed`/`markRetry` updates stay outside this transaction. Note: if
+   * `findPending` were ever called inside an ambient `runInTransaction`
+   * transaction, `manager.transaction()` would create a SAVEPOINT instead of a
+   * flat transaction — keep this claim call transaction-free.
+   *
    * Multi-instance safety: `FOR UPDATE SKIP LOCKED` makes two concurrent relay
    * workers never select the same row — the first worker locks a row, the
-   * second skips it. This prevents duplicate fan-out of the same entry across
-   * pods while preserving at-least-once delivery. Only entries with
-   * `attempts < maxAttempts` are picked; dead-lettered (FAILED) entries are
-   * excluded.
+   * second skips it. This prevents duplicate fan-out from simultaneous claims
+   * across pods (the second claimer skips locked rows); a later tick may still
+   * re-claim a PENDING entry while its processing/fan-out is in flight because
+   * the lock is released at the end of the SELECT. At-least-once is preserved;
+   * exact-once is not guaranteed. Only entries with `attempts < maxAttempts`
+   * are picked; dead-lettered (FAILED) entries are excluded.
    */
   async findPending(limit: number, maxAttempts: number): Promise<OutboxEntry[]> {
     const manager = this.manager();
-    const rows = await manager
-      .createQueryBuilder('outbox')
-      .where('outbox.status = :status', { status: OutboxStatus.Pending })
-      .andWhere('outbox.attempts < :maxAttempts', { maxAttempts })
-      .orderBy('outbox.createdAt', 'ASC')
-      .addOrderBy('outbox.id', 'ASC')
-      .take(limit)
-      .setLock('pessimistic_write', undefined, ['skip locked'])
-      .getMany();
+    const rows = await manager.manager.transaction(async (txManager) =>
+      txManager
+        .createQueryBuilder(OutboxEntity, 'outbox')
+        .where('outbox.status = :status', { status: OutboxStatus.Pending })
+        .andWhere('outbox.attempts < :maxAttempts', { maxAttempts })
+        .orderBy('outbox.createdAt', 'ASC')
+        .addOrderBy('outbox.id', 'ASC')
+        .take(limit)
+        .setLock('pessimistic_write')
+        .setOnLocked('skip_locked')
+        .getMany(),
+    );
     return rows.map((row) => this.toDomain(row));
   }
 

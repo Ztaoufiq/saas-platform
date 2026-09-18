@@ -19,6 +19,7 @@ import {
 } from '../../core/application/ports/correlation-context';
 import type { OutboxEntry } from '../../core/domain/outbox-entry.entity';
 import type { DomainEventFanout } from '../queue/domain-event.fanout';
+import { DOMAIN_EVENT_FANOUT } from '../queue/domain-event.fanout';
 
 const OUTBOX_TICK_JOB = 'outbox-tick';
 const DEFAULT_BATCH_SIZE = 50;
@@ -47,10 +48,13 @@ interface OutboxTickData {
  * delivery — an event is never dropped just because Redis was momentarily down.
  *
  * Multi-instance safety (option A): `TypeOrmOutboxRepository.findPending` uses
- * `FOR UPDATE SKIP LOCKED`, so concurrent workers never claim the same row and
- * never duplicate the fan-out for the same entry. The claim is conditional:
- * `markProcessed` is only invoked after a proven delivery, keeping the row
- * consistent across pods.
+ * `FOR UPDATE SKIP LOCKED`, so simultaneous claims across pods never select
+ * the same row (the second claimer skips locked rows); duplicate fan-out is
+ * prevented for concurrent ticks. A later tick may still re-claim a PENDING
+ * entry while its processing/fan-out is in flight because the lock is
+ * released at the end of the SELECT — at-least-once is preserved, exact-once
+ * is not guaranteed. The claim is conditional: `markProcessed` is only
+ * invoked after a proven delivery, keeping the row consistent across pods.
  *
  * Design rationale: a self-rescheduling BullMQ queue is used rather than a
  * fixed @Interval because it stays coherent with the existing queue-driven
@@ -74,6 +78,7 @@ export class OutboxRelayProcessor
     private readonly metrics: MetricsCollector,
     @Inject(OUTBOX_REPOSITORY)
     private readonly outboxRepository: OutboxRepository,
+    @Inject(DOMAIN_EVENT_FANOUT)
     private readonly fanout: DomainEventFanout,
     config: ConfigService,
     @Inject(CORRELATION_CONTEXT)

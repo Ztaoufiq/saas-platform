@@ -20,6 +20,9 @@ export interface DomainEventFanout {
   publish(event: DomainEvent): Promise<PublishResult>;
 }
 
+// Interfaces are erased at runtime; NestJS DI requires a token to inject by abstraction.
+export const DOMAIN_EVENT_FANOUT = Symbol('DOMAIN_EVENT_FANOUT');
+
 /**
  * Outbox-aware fan-out adapter that dispatches a domain event to the
  * `events` and `n8n` BullMQ queues (best-effort between the two queues). It is

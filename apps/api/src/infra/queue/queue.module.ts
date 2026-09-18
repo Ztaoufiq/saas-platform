@@ -12,7 +12,7 @@ import { OutboxRelayProcessor } from '../outbox/outbox-relay.processor';
 import { BullMqAuditGateway } from './audit.gateway';
 import { buildBullRootOptions } from './bullmq-root-options';
 import { createConsumerWorkerProviders } from './consumer-workers';
-import { BullMqEventFanout } from './domain-event.fanout';
+import { BullMqEventFanout, DOMAIN_EVENT_FANOUT } from './domain-event.fanout';
 import { BullMqEmailQueue } from './email.queue';
 import { EventsProcessor } from './events.processor';
 
@@ -32,7 +32,7 @@ import { EventsProcessor } from './events.processor';
   providers: [
     EventsProcessor,
     OutboxRelayProcessor,
-    BullMqEventFanout,
+    { provide: DOMAIN_EVENT_FANOUT, useClass: BullMqEventFanout },
     { provide: EMAIL_QUEUE, useClass: BullMqEmailQueue },
     { provide: AUDIT_GATEWAY, useClass: BullMqAuditGateway },
     {
