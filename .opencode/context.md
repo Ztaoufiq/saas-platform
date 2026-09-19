@@ -43,6 +43,10 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   par domaine d'abord, par slug uniquement si domaines identiques non vides,
   sinon crée au slug suffixé (`-2`, `-3`, …) ; course 23505 relue par domaine ;
   profil sans email → `emailDomain null` (jamais de fusion de comptes anonymes).
+  **Anti login-CSRF** : `state` OAuth persisté (port `OAuthStateStore`, Redis,
+  TTL 10 min) + cookie httpOnly `oauth_state` au login ; `oauth/callback`
+  vérifie state → cookie → consommation one-time avant tout échange de code
+  (400 sinon).
 - **Tenants** (`tenants`) : création, résolution par `id`/`slug` (slug unique).
 - **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
   remove/invite.
@@ -107,7 +111,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 63 suites / 310 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 65 suites / 320 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 13 suites / 75 tests (Vitest).
 - e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
   en réel quand DB dispo.
