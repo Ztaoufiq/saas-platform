@@ -3,14 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { AuthService } from './auth.service';
 import { OAuth2Client } from '../../infra/auth/oauth2.client';
-import { CreateTenantUseCase } from '../../core/application/use-cases/create-tenant.use-case';
-import { GetTenantBySlugUseCase } from '../../core/application/use-cases/get-tenant-by-slug.use-case';
+import { ResolveTenantUseCase } from '../../core/application/use-cases/resolve-tenant.use-case';
 import { RegisterUserUseCase } from '../../core/application/use-cases/register-user.use-case';
 import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
 import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
-import { Tenant } from '../../core/domain/tenant.entity';
 import { User, UserRole } from '../../core/domain/user.entity';
-import { ConflictError } from '../../core/errors/domain-error';
 
 describe('AuthService', () => {
   const oauthClient = {
@@ -18,8 +15,7 @@ describe('AuthService', () => {
     exchangeCode: jest.fn(),
     getUserProfile: jest.fn(),
   };
-  const createTenant = { execute: jest.fn() };
-  const getTenantBySlug = { execute: jest.fn() };
+  const resolveTenant = { execute: jest.fn() };
   const registerUser = { execute: jest.fn() };
   const refreshTokenStore = {
     save: jest.fn(),
@@ -39,8 +35,7 @@ describe('AuthService', () => {
       providers: [
         AuthService,
         { provide: OAuth2Client, useValue: oauthClient },
-        { provide: CreateTenantUseCase, useValue: createTenant },
-        { provide: GetTenantBySlugUseCase, useValue: getTenantBySlug },
+        { provide: ResolveTenantUseCase, useValue: resolveTenant },
         { provide: RegisterUserUseCase, useValue: registerUser },
         { provide: REFRESH_TOKEN_STORE, useValue: refreshTokenStore as RefreshTokenStore },
         {
@@ -72,19 +67,17 @@ describe('AuthService', () => {
     );
   });
 
-  it('échange le code, upsert tenant+user et émet access + refresh tokens', async () => {
+  it('échange le code, résout/crée le tenant et émet access + refresh tokens', async () => {
     oauthClient.exchangeCode.mockResolvedValue({ accessToken: 'token' });
     oauthClient.getUserProfile.mockResolvedValue({
       email: 'john@acme.com',
       displayName: 'John Doe',
       externalId: '123',
     });
-    createTenant.execute.mockRejectedValue(
-      new ConflictError('Tenant', 'slug acme déjà utilisé'),
-    );
-    getTenantBySlug.execute.mockResolvedValue(
-      Tenant.create({ id: 'tenant-1', name: 'John Doe', slug: 'johnacmecom' }),
-    );
+    resolveTenant.execute.mockResolvedValue({
+      tenantId: 'tenant-1',
+      joinedExisting: false,
+    });
     registerUser.execute.mockResolvedValue(
       User.create({
         id: 'user-1',
@@ -97,6 +90,16 @@ describe('AuthService', () => {
 
     const result = await service.handleOAuthCallback('code-123');
 
+    expect(resolveTenant.execute).toHaveBeenCalledWith({
+      name: 'John Doe',
+      slug: 'john',
+      emailDomain: 'acme.com',
+    });
+    expect(registerUser.execute).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      email: 'john@acme.com',
+      displayName: 'John Doe',
+    });
     expect(result.accessToken).toBeDefined();
     expect(result.refreshToken).toBeDefined();
     expect(result.refreshExpiresIn).toBe(604_800);
@@ -105,12 +108,71 @@ describe('AuthService', () => {
       tenantId: 'tenant-1',
       email: 'john@acme.com',
     });
-    expect(getTenantBySlug.execute).toHaveBeenCalled();
     expect(refreshTokenStore.save).toHaveBeenCalledWith(
       result.refreshToken,
       { userId: 'user-1', tenantId: 'tenant-1' },
       604_800_000,
     );
+  });
+
+  it('transmet le domaine en l’état (normalisation centralisée dans ResolveTenantUseCase)', async () => {
+    oauthClient.exchangeCode.mockResolvedValue({ accessToken: 'token' });
+    oauthClient.getUserProfile.mockResolvedValue({
+      email: 'John@Acme.COM',
+      displayName: 'John Doe',
+      externalId: '123',
+    });
+    resolveTenant.execute.mockResolvedValue({
+      tenantId: 'tenant-1',
+      joinedExisting: true,
+    });
+    registerUser.execute.mockResolvedValue(
+      User.create({
+        id: 'user-1',
+        tenantId: 'tenant-1',
+        email: 'John@Acme.COM',
+        displayName: 'John Doe',
+        role: UserRole.Member,
+      }),
+    );
+
+    await service.handleOAuthCallback('code-456');
+
+    expect(resolveTenant.execute).toHaveBeenCalledWith({
+      name: 'John Doe',
+      slug: 'john',
+      emailDomain: 'Acme.COM',
+    });
+  });
+
+  it('passe emailDomain null et un slug de repli pour un profil sans email', async () => {
+    oauthClient.exchangeCode.mockResolvedValue({ accessToken: 'token' });
+    oauthClient.getUserProfile.mockResolvedValue({
+      email: '',
+      displayName: 'Anonymous',
+      externalId: 'ext-anon',
+    });
+    resolveTenant.execute.mockResolvedValue({
+      tenantId: 'tenant-anon',
+      joinedExisting: false,
+    });
+    registerUser.execute.mockResolvedValue(
+      User.create({
+        id: 'user-anon',
+        tenantId: 'tenant-anon',
+        email: '',
+        displayName: 'Anonymous',
+        role: UserRole.Owner,
+      }),
+    );
+
+    await service.handleOAuthCallback('code-anon');
+
+    expect(resolveTenant.execute).toHaveBeenCalledWith({
+      name: 'Anonymous',
+      slug: 'user',
+      emailDomain: null,
+    });
   });
 
   it('issueTokensFor émet des refresh tokens distincts à chaque appel', async () => {

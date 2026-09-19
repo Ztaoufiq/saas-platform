@@ -23,9 +23,8 @@ import type {
   UserRepository,
 } from '../src/core/application/ports/user.repository';
 import type { CursorPage, CursorParams } from '../src/core/application/ports/pagination';
-import { CreateTenantUseCase } from '../src/core/application/use-cases/create-tenant.use-case';
-import { GetTenantBySlugUseCase } from '../src/core/application/use-cases/get-tenant-by-slug.use-case';
 import { RegisterUserUseCase } from '../src/core/application/use-cases/register-user.use-case';
+import { ResolveTenantUseCase } from '../src/core/application/use-cases/resolve-tenant.use-case';
 import { RotateRefreshTokenUseCase } from '../src/core/application/use-cases/rotate-refresh-token.use-case';
 import { User, UserRole } from '../src/core/domain/user.entity';
 import { OAuth2Client } from '../src/infra/auth/oauth2.client';
@@ -160,8 +159,7 @@ describe('Auth refresh token rotation (e2e)', () => {
             getUserProfile: jest.fn(),
           },
         },
-        { provide: CreateTenantUseCase, useValue: { execute: jest.fn() } },
-        { provide: GetTenantBySlugUseCase, useValue: { execute: jest.fn() } },
+        { provide: ResolveTenantUseCase, useValue: { execute: jest.fn() } },
         { provide: RegisterUserUseCase, useValue: { execute: jest.fn() } },
         { provide: USER_REPOSITORY, useClass: InMemoryUserRepository },
         {

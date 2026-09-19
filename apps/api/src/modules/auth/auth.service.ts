@@ -1,9 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictError } from '../../core/errors/domain-error';
-import { CreateTenantUseCase } from '../../core/application/use-cases/create-tenant.use-case';
-import { GetTenantBySlugUseCase } from '../../core/application/use-cases/get-tenant-by-slug.use-case';
+import { ResolveTenantUseCase } from '../../core/application/use-cases/resolve-tenant.use-case';
 import { RegisterUserUseCase } from '../../core/application/use-cases/register-user.use-case';
 import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
 import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
@@ -26,8 +24,7 @@ export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly oauthClient: OAuth2Client,
-    private readonly createTenant: CreateTenantUseCase,
-    private readonly getTenantBySlug: GetTenantBySlugUseCase,
+    private readonly resolveTenant: ResolveTenantUseCase,
     private readonly registerUser: RegisterUserUseCase,
     private readonly config: ConfigService,
     @Inject(REFRESH_TOKEN_STORE)
@@ -42,11 +39,26 @@ export class AuthService {
     const tokens = await this.oauthClient.exchangeCode(code);
     const profile = await this.oauthClient.getUserProfile(tokens.accessToken);
 
+    // Local-part-based slug with a safe fallback: an empty local part (or one
+    // sanitized away) must never produce an empty slug, which would let two
+    // anonymous profiles collide on ''.
+    const localPart = profile.email.split('@')[0] ?? '';
     const slug =
-      profile.email.split('@')[0]?.replace(/[^a-z0-9-]/gi, '').toLowerCase() ??
-      'user';
+      localPart.replace(/[^a-z0-9-]/gi, '').toLowerCase() || 'user';
 
-    const tenantId = await this.resolveTenant(profile.displayName, slug);
+    // Raw email domain: ResolveTenantUseCase owns the normalization (trim +
+    // lowercase), keeping the equality contract in a single place. Profiles
+    // without an email get null so they never join a foreign tenant, and the
+    // empty string is never stored.
+    const emailDomain = profile.email.includes('@')
+      ? profile.email.slice(profile.email.indexOf('@') + 1)
+      : null;
+
+    const { tenantId } = await this.resolveTenant.execute({
+      name: profile.displayName,
+      slug,
+      emailDomain,
+    });
     const user = await this.registerUser.execute({
       tenantId,
       email: profile.email,
@@ -95,18 +107,5 @@ export class AuthService {
         role: user.role,
       },
     };
-  }
-
-  private async resolveTenant(name: string, slug: string): Promise<string> {
-    try {
-      const tenant = await this.createTenant.execute({ name, slug });
-      return tenant.id;
-    } catch (error) {
-      if (error instanceof ConflictError) {
-        const existing = await this.getTenantBySlug.execute(slug);
-        return existing.id;
-      }
-      throw error;
-    }
   }
 }

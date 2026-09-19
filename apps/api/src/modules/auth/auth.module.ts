@@ -8,9 +8,8 @@ import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repositor
 import type { TenantRepository } from '../../core/application/ports/tenant.repository';
 import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import type { UserRepository } from '../../core/application/ports/user.repository';
-import { CreateTenantUseCase } from '../../core/application/use-cases/create-tenant.use-case';
-import { GetTenantBySlugUseCase } from '../../core/application/use-cases/get-tenant-by-slug.use-case';
 import { RegisterUserUseCase } from '../../core/application/use-cases/register-user.use-case';
+import { ResolveTenantUseCase } from '../../core/application/use-cases/resolve-tenant.use-case';
 import { RotateRefreshTokenUseCase } from '../../core/application/use-cases/rotate-refresh-token.use-case';
 import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
 import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
@@ -64,14 +63,8 @@ import { AuthService } from './auth.service';
       inject: [REFRESH_TOKEN_STORE, USER_REPOSITORY],
     },
     {
-      provide: CreateTenantUseCase,
-      useFactory: (repo: TenantRepository) => new CreateTenantUseCase(repo),
-      inject: [TENANT_REPOSITORY],
-    },
-    {
-      provide: GetTenantBySlugUseCase,
-      useFactory: (repo: TenantRepository) =>
-        new GetTenantBySlugUseCase(repo),
+      provide: ResolveTenantUseCase,
+      useFactory: (repo: TenantRepository) => new ResolveTenantUseCase(repo),
       inject: [TENANT_REPOSITORY],
     },
     {
