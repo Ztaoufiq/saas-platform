@@ -13,6 +13,7 @@ import { ResolveTenantUseCase } from '../../core/application/use-cases/resolve-t
 import { RotateRefreshTokenUseCase } from '../../core/application/use-cases/rotate-refresh-token.use-case';
 import { REFRESH_TOKEN_STORE } from '../../core/application/ports/refresh-token.store';
 import type { RefreshTokenStore } from '../../core/application/ports/refresh-token.store';
+import { OAUTH_STATE_STORE } from '../../core/application/ports/oauth-state.store';
 import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
 import type { TransactionManager } from '../../core/application/ports/transaction-manager';
 import { JwtStrategy } from '../../infra/auth/jwt.strategy';
@@ -20,6 +21,7 @@ import { OAuth2Client } from '../../infra/auth/oauth2.client';
 import { RedisCacheModule } from '../../infra/cache/redis-cache.module';
 import { OAuthExchangeService } from '../../infra/cache/oauth-exchange.service';
 import { RedisRefreshTokenStore } from '../../infra/cache/redis-refresh-token-store.service';
+import { RedisOAuthStateStore } from '../../infra/cache/redis-oauth-state-store.service';
 import { QueueModule } from '../../infra/queue/queue.module';
 import { DOMAIN_EVENT_PUBLISHER } from '../../core/application/ports/domain-event-publisher';
 import type { DomainEventPublisher } from '../../core/application/ports/domain-event-publisher';
@@ -55,6 +57,10 @@ import { AuthService } from './auth.service';
     {
       provide: REFRESH_TOKEN_STORE,
       useClass: RedisRefreshTokenStore,
+    },
+    {
+      provide: OAUTH_STATE_STORE,
+      useClass: RedisOAuthStateStore,
     },
     {
       provide: RotateRefreshTokenUseCase,
