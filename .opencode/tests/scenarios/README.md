@@ -28,3 +28,4 @@ Chaque scénario suit le format :
 | Extraction Facturation (Option A : bounded context dans le monolithe) | `billing-extraction-option-a.md` | API + packages/shared |
 | API Gateway (consolidation du BFF Next.js comme edge naturel) | `api-gateway-bff-consolidation.md` | Web (BFF route handlers, Vitest) |
 | Résolution tenant sûre (anti-fusion / anti-squatting) | `tenant-resolution-security.md` | API (unit + e2e) |
+| Vérification du paramètre OAuth `state` (anti login-CSRF) | `oauth-state-csrf.md` | API (unit + e2e) |

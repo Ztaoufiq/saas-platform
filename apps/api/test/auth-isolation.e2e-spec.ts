@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
@@ -28,6 +29,9 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
       exchangeCode: jest.fn(),
       getUserProfile: jest.fn(),
     };
+    oauthClient.getAuthorizationUrl.mockReturnValue(
+      'https://provider.test/authorize',
+    );
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
@@ -62,8 +66,11 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
   });
 
   beforeEach(async () => {
-    // The OAuth-flow tests assert on tenant resolution; erase state so every
-    // test starts from a clean tenant/user universe.
+    // Clears mock call history (implementations set in beforeAll persist) so
+    // per-test assertions such as exchangeCode "not toHaveBeenCalled" stay
+    // scoped. The OAuth-flow tests assert on tenant resolution; erase state so
+    // every test starts from a clean tenant/user universe.
+    jest.clearAllMocks();
     await dataSource.query('TRUNCATE TABLE tenants CASCADE');
     await dataSource.query('TRUNCATE TABLE users CASCADE');
   });
@@ -79,6 +86,55 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
     return req;
   };
 
+  const OAUTH_STATE_COOKIE = 'oauth_state';
+
+  // Reads one cookie name from a `Set-Cookie` response header (array of
+  // "name=value; Attributes" strings). Returns null when absent.
+  const extractCookieValue = (
+    setCookie: string[] | undefined,
+    name: string,
+  ): string | null => {
+    if (!setCookie) return null;
+    for (const raw of setCookie) {
+      const cookie = raw.split(';')[0];
+      if (!cookie) continue;
+      const separatorIndex = cookie.indexOf('=');
+      if (separatorIndex === -1) continue;
+      const cookieName = cookie.slice(0, separatorIndex).trim();
+      if (cookieName !== name) continue;
+      const value = cookie.slice(separatorIndex + 1).trim();
+      return value.length > 0 ? value : null;
+    }
+    return null;
+  };
+
+  // Starts an OAuth login: GET /auth/login persists the anti-CSRF state and
+  // binds it to the browser via the httpOnly `oauth_state` cookie. Returns the
+  // bound state so the callback request can echo it.
+  const performOAuthLogin = async (): Promise<string> => {
+    const login = await request(app.getHttpServer())
+      .get('/api/v1/auth/login')
+      .redirects(0)
+      .expect(302);
+
+    const state = extractCookieValue(
+      login.headers['set-cookie'] as string[] | undefined,
+      OAUTH_STATE_COOKIE,
+    );
+    expect(state).not.toBeNull();
+    return state as string;
+  };
+
+  // Calls the OAuth callback with the given state both in the query and in the
+  // browser cookie (coherent pair). Redirects are not followed so the raw 302
+  // (or 400) can be asserted.
+  const performOAuthCallback = (state: string): request.Test =>
+    request(app.getHttpServer())
+      .get('/api/v1/auth/oauth/callback')
+      .query({ code: 'oauth-code', state })
+      .set('Cookie', `oauth_state=${state}`)
+      .redirects(0);
+
   // Runs the full OAuth callback + one-time exchange flow against a mocked
   // OAuth provider profile and returns the resulting AuthResult. Requires a
   // live PostgreSQL (tenant/user/outbox writes) and Redis (refresh token store
@@ -91,10 +147,8 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
     });
     oauthClient.getUserProfile.mockResolvedValueOnce(profile);
 
-    const callback = await request(app.getHttpServer())
-      .get('/api/v1/auth/oauth/callback')
-      .query({ code: 'oauth-code' })
-      .expect(302);
+    const state = await performOAuthLogin();
+    const callback = await performOAuthCallback(state).expect(302);
 
     const location = new URL(callback.headers.location as string);
     const exchangeCode = location.searchParams.get('code');
@@ -214,5 +268,68 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
       `SELECT COUNT(*)::int AS count FROM tenants WHERE "emailDomain" = 'acme.com'`,
     );
     expect(count[0]?.count).toBe(1);
+  });
+
+  it('vérifie que POST /auth/exchange reste fonctionnel après un login nominal (state validé)', async () => {
+    const result = await authenticateViaOAuth({
+      email: 'exchange@acme.com',
+      displayName: 'Exchange Acme',
+      externalId: 'ext-exchange',
+    });
+
+    expect(result.accessToken).toBeDefined();
+    expect(result.refreshToken).toBeDefined();
+    expect(result.user.email).toBe('exchange@acme.com');
+  });
+
+  it('rejette le callback sans paramètre state (400, avant tout échange de code)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/auth/oauth/callback')
+      .query({ code: 'oauth-code' })
+      .redirects(0)
+      .expect(400);
+
+    expect(res.body.message).toBeDefined();
+    expect(oauthClient.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('rejette un state inconnu même avec un cookie cohérent (400)', async () => {
+    const res = await performOAuthCallback(randomUUID()).expect(400);
+
+    expect(res.body.message).toBeDefined();
+    expect(oauthClient.exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it('rejette le rejeu d’un state déjà consommé (400)', async () => {
+    oauthClient.exchangeCode.mockResolvedValueOnce({
+      accessToken: 'access-token',
+    });
+    oauthClient.getUserProfile.mockResolvedValueOnce({
+      email: 'replay@acme.com',
+      displayName: 'Replay Acme',
+      externalId: 'ext-replay',
+    });
+
+    const state = await performOAuthLogin();
+
+    // First execution: state is valid and consumed → nominal 302.
+    await performOAuthCallback(state).expect(302);
+
+    // Replaying the same state + cookie must be rejected (one-time consume).
+    const replay = await performOAuthCallback(state).expect(400);
+    expect(replay.body.message).toBeDefined();
+  });
+
+  it('rejette un state dont le cookie oauth_state ne correspond pas (400)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/auth/oauth/callback')
+      .query({ code: 'oauth-code', state: randomUUID() })
+      // No oauth_state cookie, or a different one.
+      .set('Cookie', `oauth_state=${randomUUID()}`)
+      .redirects(0)
+      .expect(400);
+
+    expect(res.body.message).toBeDefined();
+    expect(oauthClient.exchangeCode).not.toHaveBeenCalled();
   });
 });
