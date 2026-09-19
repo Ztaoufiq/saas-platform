@@ -79,9 +79,7 @@
   `state = randomUUID()` était généré à `GET /auth/login` (`auth.controller.ts`) et transmis au provider, mais `oauthCallback()` ne le lisait jamais → login CSRF (la victime se retrouve connectée au compte/tenant de l'attaquant, combinable avec SEC-1 pour voler des données).
   **Correctif** : port `OAuthStateStore` (core/application/ports, framework-free : `save`/`consume`) + impl Redis one-time `infra/cache/` (TTL 10 min) ; `GET /auth/login` stocke le state avant redirect ; `oauth/callback` lit `state` de la query, le consomme une fois et rejette (400) si absent, inconnu, expiré ou rejoué — avant tout échange de code.
   **Critères** : tests unitaires (store + controller) + e2e (nominal, state absent, state invalide, replay) ; reviewer APPROUVÉ + tester VERT. — **Session du 2026-09-19** : implémenté (voir « ✅ Terminé »).
-- [ ] **SEC-3 🟠 MAJEUR — `TenantGuard` fail-closed** :
-  `tenant.guard.ts:25-45` retourne `true` quand `request.user` est absent → un futur controller oubliant `JwtAuthGuard` serait ouvert de fait.
-  **Correctif** : après vérification du header, si `request.user` n'existe pas → `UnauthorizedException` (fail-closed). Ordre : header présent → user présent → `assertTenantAccess`.
+- [x] **SEC-3 🟠 MAJEUR — terminée le 2026-09-19** : `TenantGuard` **fail-closed** — garde `if (!request.user) throw UnauthorizedException('Authentification requise')` **en premier** (avant tout `return true`), puis `assertTenantAccess(request.user.tenantId, tenantId)` exécuté sans condition. Ordre des 401 cohérent : header tableau → header absent → user absent → mismatch ; `TenantMismatchError` → log warn structuré (`correlationId`) + 401, rethrow sinon. **+1 test unitaire fail-closed** (spec l.53-57 : header présent mais SANS `user` → `UnauthorizedException` — **détecterait la régression fail-open sur l'ancien code**) ; e2e `tenants.e2e-spec.ts` : « sans JWT mais avec x-tenant-id valide → 401 (fail-closed) » (non exécuté, DB absente). Pipeline : codegen ✅ → reviewer **APPROUVÉ** (0 critique, 0 majeur, 3 mineurs acceptés : redondance e2e 401 sans JWT, précision message, ordre 401 header-vs-auth) → tester **VERT (65 suites / 321 tests, typecheck/lint OK)**. Scénario `tenant-guard-fail-closed.md`. Commits par couche : `fix(tenancy)` + `docs(opencode)` + `chore(tasks)`. Reste : SEC-4/5/6 (moyennes — SEC-4 en attente de décision produit).
   **Critères** : spec guard mise à jour (cas « route protégée sans utilisateur authentifié » → 401) ; e2e ; reviewer APPROUVÉ + tester VERT.
 - [ ] **SEC-4 🟡 MOYEN — `/analytics/overview` réservé aux administrateurs plateforme** :
   `analytics.controller.ts:45-53` gate `/overview` par `RolesGuard` (`owner`/`admin`) qui sont des rôles **scopés tenant** → n'importe quel owner d'un tenant lit les agrégats de TOUS les tenants (revenus, volumes). **Décision produit requise** avant impl.
@@ -130,7 +128,7 @@
 | Controllers | 10 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook, billing, monitoring) |
 | Domain Entities | 7 (Tenant, User, Project, Invoice, Subscription, Workflow, OutboxEntry) |
 | Files BullMQ | 6 (audit, email, events, billing, n8n, outbox + fan-out) |
-| Tests unitaires | 65 suites / 320 tests (API) + 13 suites / 75 tests (web) |
+| Tests unitaires | 65 suites / 321 tests (API) + 13 suites / 75 tests (web) |
 | Tests e2e | 11 suites (dont outbox) / 90+ tests |
 | Frontend Pages | 6 (/, /login, /callback, /dashboard, /members, /projects) + `layout.tsx` |
 | API Route Handlers (BFF) | 6 (auth/exchange, auth/refresh, members/[id], members/[id]/invite, projects, projects/[id]) |
@@ -177,4 +175,4 @@
  
 ---
 
-*Mis à jour : 2026-09-19 — SEC-1 🔴 (résolution tenant anti-fusion par `emailDomain`) et SEC-2 🟠 (state OAuth anti login-CSRF) validés (reviewer APPROUVÉ, tester VERT 65 suites / 320 tests) et commités par couche. Projet 100 % fonctionnel ; correctifs de sécurité restants : SEC-3 (majeure), SEC-4/5/6 (moyennes — SEC-4 en attente de décision produit)*
+*Mis à jour : 2026-09-19 — SEC-1 🔴 (résolution tenant anti-fusion par `emailDomain`), SEC-2 🟠 (state OAuth one-time anti login-CSRF) et SEC-3 🟠 (`TenantGuard` fail-closed anti fail-open si `request.user` absent) validés (reviewer APPROUVÉ, tester VERT 65 suites / 321 tests) et commités par couche. Projet 100 % fonctionnel ; correctifs de sécurité restants : SEC-4/5/6 (moyennes — SEC-4 en attente de décision produit)*
