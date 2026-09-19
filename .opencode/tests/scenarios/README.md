@@ -29,3 +29,5 @@ Chaque scénario suit le format :
 | API Gateway (consolidation du BFF Next.js comme edge naturel) | `api-gateway-bff-consolidation.md` | Web (BFF route handlers, Vitest) |
 | Résolution tenant sûre (anti-fusion / anti-squatting) | `tenant-resolution-security.md` | API (unit + e2e) |
 | Vérification du paramètre OAuth `state` (anti login-CSRF) | `oauth-state-csrf.md` | API (unit + e2e) |
+| `TenantGuard` **fail-closed** sans `request.user` (anti fail-open) | `tenant-guard-fail-closed.md` | API (unit + e2e) |
+| Validation du **format uuid v4** du header `x-tenant-id` (anti header malformé) | `tenant-header-format-validation.md` | API (unit + e2e) |
