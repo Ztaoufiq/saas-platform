@@ -11,6 +11,9 @@ import { OAuth2Client } from '../src/infra/auth/oauth2.client';
 import type { OAuthProfile } from '../src/infra/auth/oauth2.client';
 import type { AuthResult } from '../src/core/application/ports/auth-result';
 
+const TENANT_UUID_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const TENANT_UUID_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
 describe('Auth isolation e2e (tenant-isolation)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -53,7 +56,7 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
     const jwt = new JwtService({ secret });
     tokenA = jwt.sign({
       sub: 'user-a',
-      tenantId: 'tenant-a',
+      tenantId: TENANT_UUID_A,
       email: 'user-a@acme.test',
       role: 'member',
     });
@@ -163,19 +166,19 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
   };
 
   it('accepte le JWT de tenant-a avec le bon header (200)', async () => {
-    const res = await getMe(tokenA, 'tenant-a');
+    const res = await getMe(tokenA, TENANT_UUID_A);
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       id: 'user-a',
-      tenantId: 'tenant-a',
+      tenantId: TENANT_UUID_A,
       email: 'user-a@acme.test',
       role: 'member',
     });
   });
 
   it('rejette le JWT de tenant-a pour tenant-b (401)', async () => {
-    const res = await getMe(tokenA, 'tenant-b');
+    const res = await getMe(tokenA, TENANT_UUID_B);
 
     expect(res.status).toBe(401);
   });
@@ -187,7 +190,7 @@ describe('Auth isolation e2e (tenant-isolation)', () => {
   });
 
   it('exige un JWT valide (401)', async () => {
-    const res = await getMe(undefined, 'tenant-a');
+    const res = await getMe(undefined, TENANT_UUID_A);
 
     expect(res.status).toBe(401);
   });

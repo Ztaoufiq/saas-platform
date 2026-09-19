@@ -1,7 +1,17 @@
-import { CanActivate, ExecutionContext, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { TenantMismatchError, assertTenantAccess } from '@saas/shared-auth';
 import { AuthenticatedRequest } from '../../infra/auth/current-user.decorator';
 import { TENANT_HEADER } from './tenant.decorator';
+
+const UUID_V4_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class TenantGuard implements CanActivate {
@@ -20,6 +30,12 @@ export class TenantGuard implements CanActivate {
 
     if (!tenantId) {
       throw new UnauthorizedException(`En-tête manquant : ${TENANT_HEADER}`);
+    }
+
+    if (!UUID_V4_PATTERN.test(tenantId)) {
+      throw new BadRequestException(
+        `Format invalide : ${TENANT_HEADER} (uuid attendu)`,
+      );
     }
 
     if (!request.user) {

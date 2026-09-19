@@ -8,6 +8,9 @@ import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 
 describe('Tenants e2e (tenant-create)', () => {
+  const TENANT_A = '11111111-1111-4111-8111-111111111111';
+  const TENANT_B = '22222222-2222-4222-8222-222222222222';
+
   let app: INestApplication;
   let dataSource: DataSource;
   let jwt: JwtService;
@@ -35,7 +38,7 @@ describe('Tenants e2e (tenant-create)', () => {
     // JWT « onboarding » : l'utilisateur n'a pas encore de tenant.
     onboardingToken = jwt.sign({
       sub: 'user-a',
-      tenantId: 'tenant-a',
+      tenantId: TENANT_A,
       email: 'user-a@acme.test',
       role: 'member',
     });
@@ -115,26 +118,35 @@ describe('Tenants e2e (tenant-create)', () => {
 
   it('isolation : x-tenant-id différent du JWT → 401 (TenantGuard)', async () => {
     const res = await request(app.getHttpServer())
-      .get('/api/v1/tenants/tenant-a')
+      .get(`/api/v1/tenants/${TENANT_A}`)
       .set('Authorization', `Bearer ${onboardingToken}`)
-      .set('x-tenant-id', 'tenant-b');
+      .set('x-tenant-id', TENANT_B);
 
     expect(res.status).toBe(401);
   });
 
   it('isolation : sans JWT mais avec x-tenant-id valide → 401 (fail-closed)', async () => {
     const res = await request(app.getHttpServer())
-      .get('/api/v1/tenants/tenant-a')
-      .set('x-tenant-id', 'tenant-a');
+      .get(`/api/v1/tenants/${TENANT_A}`)
+      .set('x-tenant-id', TENANT_A);
 
     expect(res.status).toBe(401);
   });
 
-  it('isolation : id ≠ tenantId du JWT avec x-tenant-id correct → 404', async () => {
+  it('rejette un x-tenant-id qui n’est pas un uuid v4 → 400', async () => {
     const res = await request(app.getHttpServer())
-      .get('/api/v1/tenants/another-tenant-id')
+      .get(`/api/v1/tenants/${TENANT_A}`)
       .set('Authorization', `Bearer ${onboardingToken}`)
       .set('x-tenant-id', 'tenant-a');
+
+    expect(res.status).toBe(400);
+  });
+
+  it('isolation : id ≠ tenantId du JWT avec x-tenant-id correct → 404', async () => {
+    const res = await request(app.getHttpServer())
+      .get(`/api/v1/tenants/${TENANT_B}`)
+      .set('Authorization', `Bearer ${onboardingToken}`)
+      .set('x-tenant-id', TENANT_A);
 
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ error: 'Tenant.NOT_FOUND' });
