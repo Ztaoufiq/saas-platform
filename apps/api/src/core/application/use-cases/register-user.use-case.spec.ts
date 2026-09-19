@@ -14,6 +14,7 @@ describe('RegisterUserUseCase', () => {
   const tenantRepo: TenantRepository = {
     findById: jest.fn(),
     findBySlug: jest.fn(),
+    findByEmailDomain: jest.fn(),
     create: jest.fn(),
   };
   const userRepo: UserRepository = {

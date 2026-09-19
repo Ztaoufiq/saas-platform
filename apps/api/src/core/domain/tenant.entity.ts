@@ -5,6 +5,7 @@ export class Tenant {
     public readonly id: TenantId,
     public readonly name: string,
     public readonly slug: string,
+    public readonly emailDomain: string | null,
     public readonly createdAt: Date,
   ) {}
 
@@ -12,8 +13,15 @@ export class Tenant {
     id: TenantId;
     name: string;
     slug: string;
+    emailDomain?: string | null;
     createdAt?: Date;
   }): Tenant {
-    return new Tenant(props.id, props.name, props.slug, props.createdAt ?? new Date());
+    return new Tenant(
+      props.id,
+      props.name,
+      props.slug,
+      props.emailDomain ?? null,
+      props.createdAt ?? new Date(),
+    );
   }
 }

@@ -7,6 +7,7 @@ describe('CreateTenantUseCase', () => {
   const repo: TenantRepository = {
     findById: jest.fn(),
     findBySlug: jest.fn(),
+    findByEmailDomain: jest.fn(),
     create: jest.fn(),
   };
 

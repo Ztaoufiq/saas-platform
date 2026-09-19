@@ -7,11 +7,14 @@ export interface FindTenantParams {
 export interface CreateTenantParams {
   name: string;
   slug: string;
+  emailDomain?: string | null;
 }
 
 export interface TenantRepository {
   findById(params: FindTenantParams): Promise<Tenant | null>;
   findBySlug(slug: string): Promise<Tenant | null>;
+  /** Searches by normalized email domain (exact match on the stored value). */
+  findByEmailDomain(emailDomain: string): Promise<Tenant | null>;
   create(params: CreateTenantParams): Promise<Tenant>;
 }
 
