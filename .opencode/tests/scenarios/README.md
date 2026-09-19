@@ -27,3 +27,4 @@ Chaque scénario suit le format :
 | Distributed tracing (corrélation ID dans BullMQ) | `distributed-tracing-correlation-id.md` | API (unit) |
 | Extraction Facturation (Option A : bounded context dans le monolithe) | `billing-extraction-option-a.md` | API + packages/shared |
 | API Gateway (consolidation du BFF Next.js comme edge naturel) | `api-gateway-bff-consolidation.md` | Web (BFF route handlers, Vitest) |
+| Résolution tenant sûre (anti-fusion / anti-squatting) | `tenant-resolution-security.md` | API (unit + e2e) |

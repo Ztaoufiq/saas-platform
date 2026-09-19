@@ -37,7 +37,12 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 ### Domaines & modules livrés
 - **Auth** (`auth`) : OAuth2 Authorization Code + JWT ; **refresh token
   rotation** (opaque, SHA-256, one-time via Redis) ; logique de validation
-  partagée dans `packages/shared-auth`.
+  partagée dans `packages/shared-auth`. **Résolution de tenant anti-fusion /
+  anti-squatting** : colonne `tenants.emailDomain` (nullable, index unique
+  partiel `WHERE emailDomain IS NOT NULL`) ; `ResolveTenantUseCase` rejoint
+  par domaine d'abord, par slug uniquement si domaines identiques non vides,
+  sinon crée au slug suffixé (`-2`, `-3`, …) ; course 23505 relue par domaine ;
+  profil sans email → `emailDomain null` (jamais de fusion de comptes anonymes).
 - **Tenants** (`tenants`) : création, résolution par `id`/`slug` (slug unique).
 - **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
   remove/invite.
@@ -102,7 +107,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 63 suites / 299 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 63 suites / 310 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 13 suites / 75 tests (Vitest).
 - e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
   en réel quand DB dispo.
