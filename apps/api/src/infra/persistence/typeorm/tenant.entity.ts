@@ -12,6 +12,9 @@ export class TenantEntity {
   @Column({ length: 80 })
   slug: string;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  emailDomain: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

@@ -35,6 +35,11 @@ export class TypeOrmTenantRepository implements TenantRepository {
     return row ? this.toDomain(row) : null;
   }
 
+  async findByEmailDomain(emailDomain: string): Promise<Tenant | null> {
+    const row = await this.manager().findOne({ where: { emailDomain } });
+    return row ? this.toDomain(row) : null;
+  }
+
   async create(params: CreateTenantParams): Promise<Tenant> {
     const manager = this.manager();
     const row = await manager.save(
@@ -48,6 +53,7 @@ export class TypeOrmTenantRepository implements TenantRepository {
       id: row.id,
       name: row.name,
       slug: row.slug,
+      emailDomain: row.emailDomain,
       createdAt: row.createdAt,
     });
   }
