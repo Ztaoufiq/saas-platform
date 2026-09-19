@@ -85,10 +85,12 @@
   `analytics.controller.ts:45-53` gate `/overview` par `RolesGuard` (`owner`/`admin`) qui sont des rôles **scopés tenant** → n'importe quel owner d'un tenant lit les agrégats de TOUS les tenants (revenus, volumes). **Décision produit requise** avant impl.
   **Option préconisée** : rôle plateforme **distinct** — guard `PlatformAdminGuard` + allowlist `PLATFORM_ADMIN_EMAILS` (env) validant l'email du JWT ; `/overview` passe sous ce guard ; tenant owner/admin → 403.
   **Critères** : guard dédié + tests unit/e2e (tenant owner/admin → 403 ; admin plateforme → 200) ; décision produit documentée dans le TASKS ; reviewer APPROUVÉ + tester VERT.
-- [ ] **SEC-5 🟡 MOYEN — Validation du format du header `x-tenant-id`** :
-  `tenant.guard.ts:15-21` accepte n'importe quelle chaîne non vide (pas de contrôle de forme, Swagger déclare pourtant « uuid »).
-  **Correctif** : validation du format uuid v4 dans `TenantGuard` (rejet `BadRequestException`, header managé) + spec.
-  **Critères** : tests (uuid valide → passe, format invalide → 400) ; reviewer APPROUVÉ + tester VERT.
+- [x] **SEC-5 🟡 MOYEN — terminée le 2026-09-19 — Validation du format du header `x-tenant-id`** :
+  `tenant.guard.ts:15-21` acceptait n'importe quelle chaîne non vide (aucun contrôle de forme alors que Swagger déclare « uuid » et que les IDs réels sont des `randomUUID()` v4).
+  **Correctif** : constante `UUID_V4_PATTERN` (regex uuid v4 stricte — version `4`, variante `[89ab]`, flag `i`, zéro ReDoS) + garde en 3ᵉ position dans `TenantGuard` : header non-uuid → **400 `BadRequestException`** (« Format invalide : x-tenant-id (uuid attendu) ») — **sans refléter la valeur** (zéro oracle). Ordre harmonisé : header tableau → absent → **format non-uuid → 400** → user absent (fail-closed SEC-3) → mismatch. Précède l'isolation (un header malformé rejeté avant tout accès).
+  **Critères** : tests (uuid valide → passe, format invalide → 400) ; **+1 test unitaire format** (`tenant.guard.spec.ts:61-70` — 3 cas : `'tenant-a'`, `'../etc'`, uuid v4 tronqué — **détecterait la régression « garde format supprimée »** sur l'ancien code) ; e2e `tenants.e2e-spec.ts:134-143` « header non-uuid → 400 » (non exécuté, DB absente) ; **tous les ids/slugs e2e harmonisés en vrais uuids v4** (`auth-isolation.e2e-spec.ts`, `tenants.e2e-spec.ts` — alignement avec SEC-1/2/3, fin des littéraux `tenant-a/tenant-b` masquants). Pipeline : codegen ✅ → reviewer **APPROUVÉ** (0 critique, 0 majeur, 3 mineurs acceptés : littéraux e2e restants, précision message, regex compactible) → tester **VERT (65 suites / 322 tests, typecheck/lint OK)**. Scénario `tenant-header-format-validation.md`.
+
+À noter SEC-5 : **+1 test dans la spec** (guard) et **+1 e2e** écrit (non exécuté). Reste : SEC-6 (moyenne — kill-switch throttler) ; SEC-4 (en attente décision produit).
 - [ ] **SEC-6 🟡 MOYEN — Kill-switch du throttler interdit en production** :
   `main.ts:34-42` ne fait qu'un `logger.error` quand `THROTTLE_ENABLED=false` en prod → l'API démarre quand même, alors que `security.md` affirme « erreur au bootstrap » (écart doc/code).
   **Correctif** : `throw` au bootstrap si `!throttle.enabled && NODE_ENV=production` (et tous les environnements de strat, laisser les tests/dev passer) ; aligner le commentaire de `configuration.ts` ; test bootstrap.
