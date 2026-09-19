@@ -122,6 +122,14 @@ describe('Tenants e2e (tenant-create)', () => {
     expect(res.status).toBe(401);
   });
 
+  it('isolation : sans JWT mais avec x-tenant-id valide → 401 (fail-closed)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/tenants/tenant-a')
+      .set('x-tenant-id', 'tenant-a');
+
+    expect(res.status).toBe(401);
+  });
+
   it('isolation : id ≠ tenantId du JWT avec x-tenant-id correct → 404', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/v1/tenants/another-tenant-id')

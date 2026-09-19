@@ -50,6 +50,12 @@ describe('TenantGuard', () => {
     expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
   });
 
+  it('lève UnauthorizedException si request.user est absent (fail-closed)', () => {
+    const context = createContext({ [TENANT_HEADER]: 'tenant-1' });
+
+    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException);
+  });
+
   it('logs tenant mismatch attempt with security context', () => {
     const warnSpy = jest
       .spyOn(Logger.prototype, 'warn')

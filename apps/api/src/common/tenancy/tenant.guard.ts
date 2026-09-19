@@ -22,24 +22,26 @@ export class TenantGuard implements CanActivate {
       throw new UnauthorizedException(`En-tête manquant : ${TENANT_HEADER}`);
     }
 
-    if (request.user) {
-      try {
-        assertTenantAccess(request.user.tenantId, tenantId);
-      } catch (error) {
-        if (error instanceof TenantMismatchError) {
-          this.logger.warn({
-            message: 'Tenant mismatch attempted',
-            userId: request.user.id,
-            userTenantId: request.user.tenantId,
-            requestedTenantId: tenantId,
-            correlationId,
-          });
-          throw new UnauthorizedException(
-            "L'utilisateur n'appartient pas au tenant de la requête",
-          );
-        }
-        throw error;
+    if (!request.user) {
+      throw new UnauthorizedException('Authentification requise');
+    }
+
+    try {
+      assertTenantAccess(request.user.tenantId, tenantId);
+    } catch (error) {
+      if (error instanceof TenantMismatchError) {
+        this.logger.warn({
+          message: 'Tenant mismatch attempted',
+          userId: request.user.id,
+          userTenantId: request.user.tenantId,
+          requestedTenantId: tenantId,
+          correlationId,
+        });
+        throw new UnauthorizedException(
+          "L'utilisateur n'appartient pas au tenant de la requête",
+        );
       }
+      throw error;
     }
 
     return true;
