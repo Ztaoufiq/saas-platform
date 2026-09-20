@@ -24,6 +24,5 @@
   "permission": {
     "edit": "ask",
     "bash": "ask"
-  },
-  "plugin": [".opencode/plugins/start-dev-servers.ts"]
+  }
 }

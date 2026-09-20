@@ -51,7 +51,11 @@ export default async ({ client }: { client: any }) => {
     });
 
   return {
-    "session.start": async () => {
+    event: async (input: { event: { type?: string } }) => {
+      // opencode n'expose pas de hook `session.start` (1.18.x) ; on écoute
+      // l'événement de bus `session.created` pour démarrer la stack à chaque
+      // nouvelle session. Voir aussi la commande /start-services (fallback).
+      if (input.event.type !== "session.created") return;
       const cwd = process.env.WORKSPACE_DIR || process.cwd();
 
       // --- Step 1: Ensure Docker services are running ---
