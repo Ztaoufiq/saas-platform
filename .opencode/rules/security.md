@@ -26,8 +26,10 @@
   uniquement en guards route-scoped APRÈS `JwtAuthGuard`.
 - `TRUST_PROXY` doit refléter la topologie réelle des proxies (ALB = 1 saut) ;
   valeur mal calibrée = spoofing `X-Forwarded-For` et bypass du limiteur.
-- Le kill-switch `THROTTLE_ENABLED=false` est interdit de fait en production :
-  il déclenche une erreur au bootstrap.
+- Le kill-switch `THROTTLE_ENABLED=false` est interdit en production et
+  staging : il déclenche une erreur au bootstrap
+  (`assertThrottleEnabledInStrictEnv`, `config/throttle-guard.ts`) — réservé
+  au development/test.
 
 ## Multi-tenant (isolation critique)
 
