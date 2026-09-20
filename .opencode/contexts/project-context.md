@@ -22,8 +22,10 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 - **Projects** : CRUD, slug unique par tenant, audit.
 - **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
   HMAC), événements de facturation.
-- **Analytics** : métriques tenant / overview plateforme (RBAC owner/admin) /
-  activity / trends — SQL + agrégation MongoDB.
+- **Analytics** : métriques tenant / overview plateforme (sécurité SEC-4 :
+  **réservé aux administrateurs plateforme** via `PlatformAdminGuard` +
+  allowlist `PLATFORM_ADMIN_EMAILS`, plus de RBAC tenant owner/admin sur cet
+  endpoint) / activity / trends — SQL + agrégation MongoDB.
 - **n8n** : workflows d'automatisation configurés par tenant (`Workflow`),
   déclenchés par les événements domaine via la file `n8n`, webhook callback
   (guard fail-closed, SSRF-safe).

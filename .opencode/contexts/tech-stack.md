@@ -45,7 +45,8 @@
 - **Événements domaine** : `core/domain/domain-event.ts` — `user.registered`,
   `project.created`, `invoice.created`, `invoice.paid`, `subscription.created`.
 - **Analytics** : port `AnalyticsService` + adapter SQL + agrégation MongoDB,
-  RBAC owner/admin sur `/overview`.
+  `/overview` réservé aux administrateurs plateforme (`PlatformAdminGuard` +
+  allowlist `PLATFORM_ADMIN_EMAILS`, SEC-4).
 - **n8n** : entité `Workflow` + processor BullMQ (queue `n8n`) + webhook
   (guard fail-closed, SSRF-safe).
 - **Monitoring** : `MetricsCollector` + Prometheus (BULLMQ, HTTP, business,
