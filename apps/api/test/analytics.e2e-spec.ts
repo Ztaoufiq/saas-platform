@@ -20,6 +20,7 @@ describe('Analytics e2e', () => {
   let tokenOwnerA: string;
   let tokenAdminA: string;
   let tokenMemberA: string;
+  let tokenPlatformAdmin: string;
   let tokenB: string;
 
   const ownerA = {
@@ -147,6 +148,12 @@ describe('Analytics e2e', () => {
     tokenAdminA = sign(adminA.id, tenantAId, 'admin');
     tokenMemberA = sign(memberA.id, tenantAId, 'member');
     tokenB = sign('user-b-analytics', tenantBId, 'owner');
+    tokenPlatformAdmin = jwt.sign({
+      sub: 'platform-admin-analytics',
+      tenantId: tenantAId,
+      email: 'admin-platform@acme.test',
+      role: 'member',
+    });
 
     await seedUsers();
   });
@@ -200,10 +207,40 @@ describe('Analytics e2e', () => {
   });
 
   describe('GET /analytics/overview', () => {
-    it('returns 200 with platform overview for owner', async () => {
+    it('returns 403 for a tenant owner (tenant role is not a platform role)', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/v1/analytics/overview')
         .set('Authorization', `Bearer ${tokenOwnerA}`)
+        .set('x-tenant-id', tenantAId);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ error: 'Analytics.FORBIDDEN' });
+    });
+
+    it('returns 403 for a tenant admin (tenant role is not a platform role)', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/analytics/overview')
+        .set('Authorization', `Bearer ${tokenAdminA}`)
+        .set('x-tenant-id', tenantAId);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ error: 'Analytics.FORBIDDEN' });
+    });
+
+    it('returns 403 for member role', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/analytics/overview')
+        .set('Authorization', `Bearer ${tokenMemberA}`)
+        .set('x-tenant-id', tenantAId);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ error: 'Analytics.FORBIDDEN' });
+    });
+
+    it('returns 200 with platform overview for an allowlisted platform admin', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/analytics/overview')
+        .set('Authorization', `Bearer ${tokenPlatformAdmin}`)
         .set('x-tenant-id', tenantAId);
 
       expect(res.status).toBe(200);
@@ -215,25 +252,6 @@ describe('Analytics e2e', () => {
         totalRevenueCents: expect.any(Number),
         activeSubscriptions: expect.any(Number),
       });
-    });
-
-    it('returns 200 with platform overview for admin', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/api/v1/analytics/overview')
-        .set('Authorization', `Bearer ${tokenAdminA}`)
-        .set('x-tenant-id', tenantAId);
-
-      expect(res.status).toBe(200);
-    });
-
-    it('returns 403 for member role', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/api/v1/analytics/overview')
-        .set('Authorization', `Bearer ${tokenMemberA}`)
-        .set('x-tenant-id', tenantAId);
-
-      expect(res.status).toBe(403);
-      expect(res.body).toMatchObject({ error: 'Analytics.FORBIDDEN' });
     });
   });
 

@@ -19,6 +19,7 @@ import {
   monitoringConfig,
   n8nConfig,
   oauthConfig,
+  platformAdminConfig,
   redisConfig,
   stripeConfig,
   throttleConfig,
@@ -76,6 +77,7 @@ import { UsersModule } from './modules/users/users.module';
         stripeConfig,
         n8nConfig,
         workersConfig,
+        platformAdminConfig,
       ],
     }),
     ThrottlerModule.forRootAsync({

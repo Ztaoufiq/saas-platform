@@ -84,6 +84,20 @@ export const n8nConfig = registerAs('n8n', () => ({
   webhookSecret: process.env.N8N_WEBHOOK_SECRET ?? '',
 }));
 
+// Splits a comma-separated env value into a trimmed list of non-empty entries.
+// Returns an empty array when the variable is absent.
+export function parseEnvList(value: string | undefined): string[] {
+  if (!value) return [];
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+export const platformAdminConfig = registerAs('platformAdmin', () => ({
+  emails: parseEnvList(process.env.PLATFORM_ADMIN_EMAILS),
+}));
+
 export const workersConfig = registerAs('workers', () => ({
   // WORKERS_ENABLED=false moves audit/email consumption to the dedicated
   // worker process (npm run start:worker); the HTTP API keeps enqueuing.

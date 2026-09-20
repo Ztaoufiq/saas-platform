@@ -5,8 +5,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { Roles } from '../../common/guards/roles.decorator';
+import { PlatformAdminGuard } from '../../common/guards/platform-admin.guard';
 import { TenantGuard } from '../../common/tenancy/tenant.guard';
 import { GetPlatformOverviewUseCase } from '../../core/application/use-cases/get-platform-overview.use-case';
 import { GetTenantActivityUseCase } from '../../core/application/use-cases/get-tenant-activity.use-case';
@@ -43,11 +42,10 @@ export class AnalyticsController {
   }
 
   @Get('overview')
-  @UseGuards(RolesGuard)
-  @Roles('owner', 'admin')
-  @ApiOperation({ summary: 'Get platform-wide overview (admin/owner only)' })
+  @UseGuards(PlatformAdminGuard)
+  @ApiOperation({ summary: 'Get platform-wide overview (platform admin only)' })
   @ApiResponse({ status: 200, description: 'Platform overview returned', type: PlatformOverviewResponseDto })
-  @ApiResponse({ status: 403, description: 'Admin or owner role required for platform overview' })
+  @ApiResponse({ status: 403, description: 'Platform admin role required for platform overview' })
   getOverview() {
     return this.getPlatformOverviewUseCase.execute();
   }

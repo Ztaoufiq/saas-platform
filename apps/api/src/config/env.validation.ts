@@ -104,6 +104,15 @@ export class EnvironmentVariables {
   @IsString()
   CORS_ORIGINS?: string;
 
+  // Comma-separated allowlist of platform admin emails. Grants access to
+  // platform-wide endpoints such as GET /analytics/overview. This is a
+  // dedicated PLATFORM role: tenant owner/admin roles are scoped to a single
+  // tenant and must never grant cross-tenant (platform) visibility. When
+  // omitted or empty, NO email is authorized and the endpoints fail closed.
+  @IsOptional()
+  @IsString()
+  PLATFORM_ADMIN_EMAILS?: string;
+
   // Express "trust proxy" setting: required behind ALB/nginx so req.ip is the
   // real client IP (otherwise every client shares the proxy's rate-limit
   // bucket). Accepted shapes are enforced by IsValidTrustProxy; parseTrustProxy()
