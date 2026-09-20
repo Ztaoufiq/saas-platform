@@ -8,4 +8,4 @@ export interface MetricsCollector {
   getMetricsText(): Promise<string>;
 }
 
-export const METRICS_COLLECTOR = 'METRICS_COLLECTOR';
+export const METRICS_COLLECTOR = Symbol('METRICS_COLLECTOR');

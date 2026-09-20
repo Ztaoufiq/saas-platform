@@ -13,6 +13,10 @@ import {
   SEARCH_QUERY_REPOSITORY,
   type SearchQueryRepository,
 } from './search-query.repository';
+import {
+  SEARCH_SOURCE_REPOSITORY,
+  type SearchSourceRepository,
+} from './search-source.repository';
 
 describe('search core ports contract', () => {
   it('exposes a unique DI symbol per port', () => {
@@ -21,6 +25,7 @@ describe('search core ports contract', () => {
       SEARCH_QUERY_REPOSITORY,
       SEARCH_ENRICHER,
       SEARCH_DEDUP_STORE,
+      SEARCH_SOURCE_REPOSITORY,
       METRICS_COLLECTOR,
       CORRELATION_CONTEXT,
     ];
@@ -38,7 +43,13 @@ describe('search core ports contract', () => {
     };
     const queryRepository: SearchQueryRepository = { search: jest.fn() };
     const enricher: SearchEnricher = { enrich: jest.fn() };
-    const dedupStore: SearchDedupStore = { checkAndMark: jest.fn() };
+    const dedupStore: SearchDedupStore = {
+      checkAndMark: jest.fn(),
+      unmark: jest.fn(),
+    };
+    const sourceRepository: SearchSourceRepository = {
+      listForTenant: jest.fn(),
+    };
     const metrics: MetricsCollector = {
       recordJobProcessed: jest.fn(),
       recordJobFailed: jest.fn(),
@@ -57,6 +68,7 @@ describe('search core ports contract', () => {
     expect(queryRepository).toBeDefined();
     expect(enricher).toBeDefined();
     expect(dedupStore).toBeDefined();
+    expect(sourceRepository).toBeDefined();
     expect(metrics).toBeDefined();
     expect(correlationContext).toBeDefined();
   });
