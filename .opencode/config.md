@@ -9,7 +9,8 @@ effective vit dans `/workspace/opencode.json`.
 - **Agent par défaut** : `orchestrator`.
 - **Instructions injectées** : `AGENTS.md`, `context.md`, `rules/*`, `contexts/*`.
 - **MCP** : serveur GitHub distant (voir `mcp/github.md`).
-- **Plugins** : `start-dev-servers.ts` (démarre API + Web au lancement).
+- **Plugins** : `start-dev-servers.ts` (auto-découvert dans `.opencode/plugins/`, hook `event` sur `session.created` → démarre l'infra Docker + build shared + migrations + API/Web à chaque nouvelle session).
+- **Commandes** : `/tasks`, `/analyse`, `/test-loop`, `/mongo-review`, `/start-services` (démarrage manuel de la stack — voir `commands/`).
 - **Permissions** : `edit` et `bash` en mode `ask`.
 
 ## Arborescence

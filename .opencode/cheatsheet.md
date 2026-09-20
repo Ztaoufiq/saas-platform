@@ -7,12 +7,13 @@
 ## Commandes rapides
 
 ```bash
-# Démarrage local (automatisé via plugin opencode)
+# Démarrage local (automatisé via plugin opencode + commande manuelle)
 docker compose up -d postgres mongo redis   # Infra locale
 npm run dev                                   # API + Web en parallèle
 
-# Les serveurs démarrent automatiquement au lancement d'opencode
-# via le plugin .opencode/plugins/start-dev-servers.ts
+# Les serveurs démarrent automatiquement à chaque nouvelle session opencode
+# via le plugin .opencode/plugins/start-dev-servers.ts (hook `event` →
+# session.created). Fallback manuel : commande /start-services.
 # Ports : API → 3001, Web → 3000
 
 # Validation
