@@ -17,5 +17,6 @@ export const QUEUES = {
   EVENTS: 'events',
   BILLING: 'billing',
   N8N: 'n8n',
+  SEARCH: 'search',
   OUTBOX: 'outbox',
 } as const;
