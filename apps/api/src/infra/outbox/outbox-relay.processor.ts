@@ -25,7 +25,7 @@ const OUTBOX_TICK_JOB = 'outbox-tick';
 const DEFAULT_BATCH_SIZE = 50;
 const DEFAULT_POLL_INTERVAL_MS = 5000;
 // Delivery is considered successful as soon as the canonical `events` queue
-// accepted the job (n8n is a best-effort secondary sink).
+// accepted the job (n8n and search are best-effort secondary sinks).
 const REFERENCE_QUEUE = QUEUES.EVENTS;
 const DEFAULT_MAX_ATTEMPTS = 5;
 
@@ -38,8 +38,8 @@ interface OutboxTickData {
  *
  * It self-reschedules a `tick` job on the `outbox` BullMQ queue and, for each
  * tick, processes a batch of PENDING entries: it fan-outs each entry to the
- * `events`/`n8n` queues (via BullMqEventFanout) and, only on a real success
- * (>= 1 queue accepted the job), marks it PROCESSED.
+ * `events`/`n8n`/`search` queues (via BullMqEventFanout) and, only on a real
+ * success (>= 1 queue accepted the job), marks it PROCESSED.
  *
  * Retry strategy: if delivery fails (no queue accepted the job), the entry is
  * kept/re-marked PENDING with `attempts + 1` via `markRetry`, so it is replayed

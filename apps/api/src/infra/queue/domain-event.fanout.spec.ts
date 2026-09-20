@@ -8,9 +8,15 @@ import { BullMqEventFanout } from './domain-event.fanout';
 describe('BullMqEventFanout', () => {
   const eventsQueue = { add: jest.fn() } as unknown as Queue;
   const n8nQueue = { add: jest.fn() } as unknown as Queue;
+  const searchQueue = { add: jest.fn() } as unknown as Queue;
   const context = new AsyncLocalStorageCorrelationContext();
 
-  const fanout = new BullMqEventFanout(eventsQueue, n8nQueue, context);
+  const fanout = new BullMqEventFanout(
+    eventsQueue,
+    n8nQueue,
+    searchQueue,
+    context,
+  );
 
   const event: DomainEvent = {
     type: 'user.registered',
@@ -23,9 +29,10 @@ describe('BullMqEventFanout', () => {
     jest.clearAllMocks();
   });
 
-  it('publishes the same event on both the events and n8n queues (fan-out)', async () => {
+  it('publishes the same event on the events, n8n and search queues (fan-out)', async () => {
     (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
     (n8nQueue.add as jest.Mock).mockResolvedValue(undefined);
+    (searchQueue.add as jest.Mock).mockResolvedValue(undefined);
 
     const result = await fanout.publish(event);
 
@@ -39,19 +46,29 @@ describe('BullMqEventFanout', () => {
       event,
       expect.objectContaining({ attempts: 3, removeOnComplete: 100 }),
     );
-    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS, QUEUES.N8N]);
+    expect(searchQueue.add).toHaveBeenCalledWith(
+      'user.registered',
+      event,
+      expect.objectContaining({ attempts: 3, removeOnComplete: 100 }),
+    );
+    expect(result.deliveredQueues).toEqual([
+      QUEUES.EVENTS,
+      QUEUES.N8N,
+      QUEUES.SEARCH,
+    ]);
   });
 
-  it('returns the delivered queue when one queue rejects (best-effort)', async () => {
+  it('returns the delivered queues when one queue rejects (best-effort)', async () => {
     const loggerErrorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
     (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
     (n8nQueue.add as jest.Mock).mockRejectedValue(new Error('Redis down'));
+    (searchQueue.add as jest.Mock).mockResolvedValue(undefined);
 
     const result = await fanout.publish(event);
 
-    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS]);
+    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS, QUEUES.SEARCH]);
     expect(result.deliveredQueues).not.toContain(QUEUES.N8N);
     expect(loggerErrorSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -63,23 +80,25 @@ describe('BullMqEventFanout', () => {
     loggerErrorSpy.mockRestore();
   });
 
-  it('returns an empty deliveredQueues when both queues reject', async () => {
+  it('returns an empty deliveredQueues when all queues reject', async () => {
     const loggerErrorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
     (eventsQueue.add as jest.Mock).mockRejectedValue(new Error('Redis down'));
     (n8nQueue.add as jest.Mock).mockRejectedValue(new Error('Queue missing'));
+    (searchQueue.add as jest.Mock).mockRejectedValue(new Error('Queue missing'));
 
     const result = await fanout.publish(event);
 
     expect(result.deliveredQueues).toEqual([]);
-    expect(loggerErrorSpy).toHaveBeenCalledTimes(2);
+    expect(loggerErrorSpy).toHaveBeenCalledTimes(3);
     loggerErrorSpy.mockRestore();
   });
 
-  it('attaches the correlationId to the job on both queues when the context is active', async () => {
+  it('attaches the correlationId to the job on all queues when the context is active', async () => {
     (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
     (n8nQueue.add as jest.Mock).mockResolvedValue(undefined);
+    (searchQueue.add as jest.Mock).mockResolvedValue(undefined);
 
     const result = await context.runWithCorrelationId('corr-fanout', () =>
       fanout.publish(event),
@@ -96,12 +115,22 @@ describe('BullMqEventFanout', () => {
       expectedEvent,
       expect.objectContaining({ attempts: 3, removeOnComplete: 100 }),
     );
-    expect(result.deliveredQueues).toEqual([QUEUES.EVENTS, QUEUES.N8N]);
+    expect(searchQueue.add).toHaveBeenCalledWith(
+      'user.registered',
+      expectedEvent,
+      expect.objectContaining({ attempts: 3, removeOnComplete: 100 }),
+    );
+    expect(result.deliveredQueues).toEqual([
+      QUEUES.EVENTS,
+      QUEUES.N8N,
+      QUEUES.SEARCH,
+    ]);
   });
 
   it('does not attach correlationId when the context is empty', async () => {
     (eventsQueue.add as jest.Mock).mockResolvedValue(undefined);
     (n8nQueue.add as jest.Mock).mockResolvedValue(undefined);
+    (searchQueue.add as jest.Mock).mockResolvedValue(undefined);
 
     await fanout.publish(event);
 
@@ -112,6 +141,11 @@ describe('BullMqEventFanout', () => {
       expect.anything(),
     );
     expect(n8nQueue.add).toHaveBeenCalledWith(
+      'user.registered',
+      expectedEvent,
+      expect.anything(),
+    );
+    expect(searchQueue.add).toHaveBeenCalledWith(
       'user.registered',
       expectedEvent,
       expect.anything(),

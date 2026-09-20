@@ -25,10 +25,10 @@ export const DOMAIN_EVENT_FANOUT = Symbol('DOMAIN_EVENT_FANOUT');
 
 /**
  * Outbox-aware fan-out adapter that dispatches a domain event to the
- * `events` and `n8n` BullMQ queues (best-effort between the two queues). It is
- * intentionally decoupled from the `DomainEventPublisher` port: the outbox
- * publisher writes the durable entry first; this fan-out is only invoked by the
- * outbox relay worker after the entry is persisted.
+ * `events`, `n8n` and `search` BullMQ queues (best-effort between the
+ * queues). It is intentionally decoupled from the `DomainEventPublisher` port:
+ * the outbox publisher writes the durable entry first; this fan-out is only
+ * invoked by the outbox relay worker after the entry is persisted.
  *
  * `publish` returns a `PublishResult` listing the queues that accepted the
  * job. The relay worker decides success/retry from that result — the adapter
@@ -44,6 +44,8 @@ export class BullMqEventFanout implements DomainEventFanout {
     private readonly eventsQueue: Queue,
     @InjectQueue(QUEUES.N8N)
     private readonly n8nQueue: Queue,
+    @InjectQueue(QUEUES.SEARCH)
+    private readonly searchQueue: Queue,
     @Inject(CORRELATION_CONTEXT)
     private readonly correlationContext: CorrelationContext,
   ) {}
@@ -55,9 +57,10 @@ export class BullMqEventFanout implements DomainEventFanout {
     const results = await Promise.allSettled([
       this.eventsQueue.add(event.type, eventToPublish, JOB_OPTIONS),
       this.n8nQueue.add(event.type, eventToPublish, JOB_OPTIONS),
+      this.searchQueue.add(event.type, eventToPublish, JOB_OPTIONS),
     ]);
 
-    const queueNames = [QUEUES.EVENTS, QUEUES.N8N] as const;
+    const queueNames = [QUEUES.EVENTS, QUEUES.N8N, QUEUES.SEARCH] as const;
     const deliveredQueues: string[] = [];
 
     results.forEach((result, index) => {
