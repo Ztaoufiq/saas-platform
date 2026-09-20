@@ -8,7 +8,7 @@ import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { setupSwagger } from './common/swagger';
-import { Environment } from './config/env.validation';
+import { assertThrottleEnabledInStrictEnv } from './config/throttle-guard';
 import { parseTrustProxy } from './config/trust-proxy';
 
 async function bootstrap(): Promise<void> {
@@ -31,15 +31,9 @@ async function bootstrap(): Promise<void> {
     });
   }
 
-  if (
-    !config.get<boolean>('throttle.enabled', true) &&
-    config.get<Environment>('NODE_ENV', Environment.Development) ===
-      Environment.Production
-  ) {
-    logger.error({
-      message: 'Rate limiting disabled (THROTTLE_ENABLED=false) in production: increased exposure to abuse',
-    });
-  }
+  // Fail the bootstrap (unhandled throw) when the rate-limiting kill-switch
+  // is used in production/staging; dev/test keep the tolerant behavior.
+  assertThrottleEnabledInStrictEnv(config);
 
   // Stripe webhooks require the raw body for HMAC signature verification.
   // We capture rawBody on requests to /webhooks/stripe before JSON parsing.
@@ -90,4 +84,10 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+void bootstrap().catch((err: unknown) => {
+  console.error(
+    'API bootstrap failed',
+    err instanceof Error ? err : String(err),
+  );
+  process.exit(1);
+});

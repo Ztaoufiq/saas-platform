@@ -42,6 +42,10 @@ export const throttleConfig = registerAs('throttle', () => ({
   // @nestjs/throttler v6 expects ttl in MILLISECONDS (its own seconds()
   // helper multiplies by 1000); the env var stays in seconds for readability
   // and is converted here.
+  //
+  // THROTTLE_ENABLED=false is FORBIDDEN in production/staging:
+  // assertThrottleEnabledInStrictEnv() throws at bootstrap in those
+  // environments (kill-switch reserved for development/test).
   enabled: (process.env.THROTTLE_ENABLED ?? 'true') !== 'false',
   ttlMs: Number(process.env.THROTTLE_TTL_SECONDS ?? 60) * 1000,
   limit: Number(process.env.THROTTLE_LIMIT ?? 100),
@@ -97,7 +101,10 @@ export function buildThrottlerOptions(
 
   // With an empty throttlers array the global guard becomes a no-op:
   // canActivate() iterates over zero throttlers and always allows, so
-  // THROTTLE_ENABLED=false fully disables rate limiting (tests, incidents).
+  // THROTTLE_ENABLED=false fully disables rate limiting. This kill-switch is
+  // intended for development/test only and must NEVER be used in
+  // production/staging (assertThrottleEnabledInStrictEnv rejects it at
+  // bootstrap).
   return {
     throttlers: enabled ? [{ ttl: ttlMs, limit }] : [],
   };
