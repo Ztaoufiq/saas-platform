@@ -38,7 +38,25 @@
 
 ## 🔧 En cours
 
-> *Aucune tâche en cours actuellement*
+- [x] **UX-1 🟡 — Login OAuth2 : détection API inaccessible + message d'erreur clair — session du 2026-09-23** :
+  Le lien `<a href={apiUrl('/auth/login')}>` de `/login` pointait directement vers l'API (port 3001) ;
+  API down → attente TCP infinie (« reste sans réponse »), aucun retour utilisateur. Diagnostic :
+  cause racine = stack backend absente (Docker/PostgreSQL/Redis hors — voir `/start-services`),
+  code OAuth et config `OAUTH_*` valides (non fautif). **Correctif** : nouveau composant client
+  `apps/web/src/app/login/oauth-login-client.tsx` — `<a href>` conservé (dégradation douce sans JS),
+  clic intercepté → ping public non throttlé `GET /health` (AbortController, timeout 4 s, timer
+  nettoyé dans `finally`) ; **toute réponse HTTP** → `window.location.assign(loginUrl)` (flux cookie
+  httpOnly `oauth_state` préservé) ; échec réseau/timeout → message FR clair dérivé de
+  `apiBaseUrl()` (causes + commande de diagnostic `nc -z <host> <port>`), rendu en `#b91c1c`.
+  Garde anti-double-clic **synchrone** via `useRef` (2 clics même tick = 1 ping). `page.tsx` rend
+  le composant ; contrat `page.spec.tsx` intact (accessible name « Se connecter avec OAuth2 », href
+  inchangé). Vérifié backend : `/health` est publique et `@SkipThrottle()`. Pipeline : codegen ✅ →
+  reviewer **APPROUVÉ** (3 mineurs — useRef anti-double-clic, newline final, `act()` test timeout —
+  appliqués) → tester **VERT (14 suites / 79 tests web, typecheck/lint OK, spec login 5× répétée
+  sans flakiness)**. Scénario `oauth-login-api-unreachable.md`. Commits par couche : `feat(web)` +
+  `docs(opencode)`.
+
+> *Aucune autre tâche en cours actuellement*
 
 ---
 
@@ -165,7 +183,7 @@
 | Controllers | 10 (auth, tenants, users, projects, health, analytics, n8n, n8n-webhook, billing, monitoring) |
 | Domain Entities | 7 (Tenant, User, Project, Invoice, Subscription, Workflow, OutboxEntry) |
 | Files BullMQ | 6 (audit, email, events, billing, n8n, outbox + fan-out) |
-| Tests unitaires | 67 suites / 337 tests (API) + 13 suites / 75 tests (web) |
+| Tests unitaires | 67 suites / 337 tests (API) + 14 suites / 79 tests (web) |
 | Tests e2e | 11 suites (dont outbox) / 90+ tests |
 | Frontend Pages | 6 (/, /login, /callback, /dashboard, /members, /projects) + `layout.tsx` |
 | API Route Handlers (BFF) | 6 (auth/exchange, auth/refresh, members/[id], members/[id]/invite, projects, projects/[id]) |
@@ -213,7 +231,8 @@
 | 2026-09-20 | **SEC-4 🟡 `/analytics/overview` réservé aux administrateurs plateforme** (décision produit ✅ validée) : nouveau `PlatformAdminGuard` (`common/guards/`, fail-closed : user absent / allowlist vide / email non allowlisté → `ForbiddenError('Analytics')` → 403 `Analytics.FORBIDDEN`, normalisation `trim().toLowerCase()` bi-directionnelle) + allowlist `PLATFORM_ADMIN_EMAILS` (env CSV ; `parseEnvList` + `platformAdminConfig` registreAs, `env.validation.ts` `@IsOptional`, `load:` AppModule, `.env.example`). `/overview` bascule de `RolesGuard('owner','admin')` → `PlatformAdminGuard` ; tenant owner/admin → 403 ; `RolesGuard`/`@Roles` conservés pour n8n ; routes tenant-scopées intactes. E2E : `PLATFORM_ADMIN_EMAILS` dans `jest-e2e.setup.ts` (setupFiles → avant compilation AppModule), 403 owner/admin/member + 200 admin allowlisté (non exécutés, DB absente, compilés par typecheck). Pipeline : codegen ✅ → reviewer APPROUVÉ (0 critique, 0 majeur, 3 mineurs — m2 « owner allowlisté → true » traité par +1 test) → tester **VERT (67 suites / 337 tests, typecheck/lint/build OK)**. Scénario `platform-admin-overview-rbac.md`. Commits par couche : `feat(analytics)` + `docs(opencode)` + `chore(tasks)`. **→ Audit sécurité 6/6 failles corrigées.** |
 | 2026-09-20 | **Outil dev / services opencode** : vérification du démarrage auto des serveurs — le plugin `start-dev-servers.ts` retournait un hook `session.start` **inexistant** dans opencode 1.18.31 (hooks valides vérifiés dans le binaire + typings du SDK : `event`, `chat.*`, `tool.*`, `command.execute.before`, `shell.env`, `permission.ask`, `config`…) → jamais déclenché (contexte/cheatsheet trompeurs). **Correctif** : le plugin écoute désormais `event` filtré sur `session.created` (démarrage effectif à chaque ouverture de session) ; déclaration redondante retirée d'`opencode.json` (l'auto-discovery scanne `{plugin,plugins}/*.{ts,js}` → double chargement évité) ; **nouvelle commande `/start-services`** (`commands/start-services.md`, agent orchestrator) : infra Docker postgres/mongo/redis, build `@saas/shared` + `@saas/shared-auth`, migrations (`tsc tsconfig.cli.json` + `migrate.js run`), API 3001 + Web 3000 en arrière-plan, readiness + rapport en français ; doc alignée (`config.md`, `cheatsheet.md`). Vérification environnement : docker absent ici, ports 5432/27017/6379/3000/3001 fermés → la commande le gère en warning. Aucun impact code applicatif. |
 | 2026-09-20 | **Plan Service Search (Elasticsearch)** (analyse seule, aucune modif de code) : architecture adaptée au monorepo — nouveau workspace `apps/search` (Clean Architecture : `core/` framework-free, `infra/` ES + Postgres RO + Mongo dédup, `modules/`) ; producteur : `QUEUES.SEARCH` additif au fan-out outbox (`domain-event.fanout.ts` 3ᵉ destination, `events` reste canonique) ; 2 entrypoints (`main.ts` REST / `worker.ts` consommateur, pattern `WorkerModule`) ; indexeur jamais pointé par le traffic HTTP ; auth locale via `@saas/shared-auth` (validateAccessTokenPayload + assertTenantAccess) ; idempotence (_id stable `tenantId:resourceType:resourceId` + dédup `eventId`), réconciliation périodique (couvre best-effort), OpenSearch AWS + Helm + ECR. **11 tâches SRCH-0 → SRCH-10 indépendantes ajoutées à TASKS.md** (section « 🚀 Service Search — Elasticsearch », arborescence `apps/search` complète), feuille de route Phase 1.5 ajoutée. Blocage infra identifié (DocumentDB ≠ moteur de recherche) → décision utilisateur : **Elasticsearch comme moteur** (OpenSearch Service en prod). Prérequis de design réutilisés : audit `/analyse` 2026-09-16 (idempotence consommateurs, best-effort, purge, ordre, métriques). |
+| 2026-09-23 | **UX-1 🟡 Login OAuth2 — retour utilisateur clair quand l'API est inaccessible** (issue : clic « Se connecter avec OAuth2 » → « reste sans réponse » ; diagnostic : cause racine = stack backend absente — Docker/PostgreSQL/Redis hors, port 3001 fermé ; code OAuth et config `OAUTH_*` valides). **Correctif** : composant client `oauth-login-client.tsx` — `<a href>` conservé (dégradation sans JS), clic intercepté → ping `GET /health` (publique, `@SkipThrottle`, vérifié backend) avec AbortController + timeout 4 s (timer en `finally`) → toute réponse HTTP = `window.location.assign(loginUrl)`, rejet réseau/timeout = message FR dynamique dérivé de `apiBaseUrl()` (causes + `nc -z <host> <port>`, rendu `#b91c1c`) ; garde anti-double-clic synchrone `useRef` ; `page.tsx` refactorisée (contrat `page.spec.tsx` intact). Reviewer APPROUVÉ (3 mineurs : useRef anti-double-clic, newline final `.editorconfig`, `act()` test timeout — appliqués par codegen puis revalidés) → tester **VERT (14 suites / 79 tests web, typecheck/lint OK, raccourci spec login 5× = 30/30 sans flakiness)**. Scénario `oauth-login-api-unreachable.md`. Commits par couche : `feat(web)` + `docs(opencode)`. |
  
 ---
 
-*Mis à jour : 2026-09-20 — SEC-6 🟡 (kill-switch du throttler → erreur au bootstrap en production/staging) et SEC-4 🟡 (`/analytics/overview` réservé aux administrateurs plateforme via `PlatformAdminGuard` + `PLATFORM_ADMIN_EMAILS`) validées (reviewer APPROUVÉ, tester VERT 67 suites / 337 tests) et commitées par couche. **Audit sécurité : 6/6 failles corrigées.** Projet 100 % fonctionnel. Outil dev : plugin `start-dev-servers.ts` réparé (hook `event`/`session.created`, auto-discovery, plus de déclaration redondante) + nouvelle commande `/start-services` pour le démarrage manuel de la stack.*
+*Mis à jour : 2026-09-23 — UX-1 🟡 (login OAuth2 : message d'erreur clair côté Web quand l'API est inaccessible — ping `/health` + redirection/erreur, tests 14 suites / 79 web) validée (reviewer APPROUVÉ, tester VERT) et commitée par couche. Dernière validation antérieure : 2026-09-20 — SEC-6/SEC-4 (audit sécurité 6/6 corrigées), outil dev `/start-services`.*

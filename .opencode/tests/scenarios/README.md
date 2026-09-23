@@ -31,3 +31,4 @@ Chaque scénario suit le format :
 | Vérification du paramètre OAuth `state` (anti login-CSRF) | `oauth-state-csrf.md` | API (unit + e2e) |
 | `TenantGuard` **fail-closed** sans `request.user` (anti fail-open) | `tenant-guard-fail-closed.md` | API (unit + e2e) |
 | Validation du **format uuid v4** du header `x-tenant-id` (anti header malformé) | `tenant-header-format-validation.md` | API (unit + e2e) |
+| Login OAuth2 : **API inaccessible** → message d'erreur clair (anti attente infinie) | `oauth-login-api-unreachable.md` | Web (Vitest, composant client) |

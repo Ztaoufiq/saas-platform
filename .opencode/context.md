@@ -111,6 +111,6 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 65 suites / 322 tests (Jest). **E2E** : 11 suites / 90+ tests
-  (supertest, nécessite DB). **Web** : 13 suites / 75 tests (Vitest).- e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
+- **API** : 67 suites / 337 tests (Jest). **E2E** : 11 suites / 90+ tests
+  (supertest, nécessite DB). **Web** : 14 suites / 79 tests (Vitest).e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
   en réel quand DB dispo.
