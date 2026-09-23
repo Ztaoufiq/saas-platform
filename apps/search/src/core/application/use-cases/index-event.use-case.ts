@@ -47,7 +47,8 @@ export class IndexEventUseCase {
         // Best-effort: if the rollback is lost, the retry is skipped as
         // duplicate and only the periodic reconciliation covers the gap.
       }
-      this.metrics.recordJobFailed('search', this.metrics.categorizeError(error));
+      // Failure metrics are recorded ONCE by the worker processor (the BullMQ
+      // boundary) after this rethrow — never here, to avoid double counting.
       throw error;
     }
   }

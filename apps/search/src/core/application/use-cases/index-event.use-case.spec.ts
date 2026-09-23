@@ -86,7 +86,7 @@ describe('IndexEventUseCase', () => {
     expect(h.indexRepository.upsert).not.toHaveBeenCalled();
   });
 
-  it('rolls back the dedup mark and records a failure when enrichment fails', async () => {
+  it('rolls back the dedup mark when enrichment fails', async () => {
     const h = buildHarness();
     (h.dedupStore.checkAndMark as jest.Mock).mockResolvedValue(true);
     (h.enricher.enrich as jest.Mock).mockRejectedValue(
@@ -98,11 +98,10 @@ describe('IndexEventUseCase', () => {
     );
 
     expect(h.dedupStore.unmark).toHaveBeenCalledWith(searchEventId(baseEvent));
-    expect(h.metrics.recordJobFailed).toHaveBeenCalledWith('search', 'infrastructure');
     expect(h.indexRepository.upsert).not.toHaveBeenCalled();
   });
 
-  it('rolls back the dedup mark and records a failure when the upsert fails', async () => {
+  it('rolls back the dedup mark when the upsert fails', async () => {
     const h = buildHarness();
     (h.dedupStore.checkAndMark as jest.Mock).mockResolvedValue(true);
     (h.enricher.enrich as jest.Mock).mockResolvedValue(
@@ -121,6 +120,6 @@ describe('IndexEventUseCase', () => {
     await expect(h.useCase.execute(baseEvent)).rejects.toThrow('es unavailable');
 
     expect(h.dedupStore.unmark).toHaveBeenCalledWith(searchEventId(baseEvent));
-    expect(h.metrics.recordJobFailed).toHaveBeenCalledWith('search', 'infrastructure');
+    expect(h.metrics.recordJobFailed).not.toHaveBeenCalled();
   });
 });
