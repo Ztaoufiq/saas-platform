@@ -1,13 +1,26 @@
 import { plainToInstance, Transform } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, Min, validateSync } from 'class-validator';
+import {
+  IsBoolean,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+import { IsValidTrustProxy } from './trust-proxy';
 
 /**
- * Validated environment for the search service (worker first, HTTP later).
+ * Validated environment for the search service (worker + HTTP API).
  *
  * The search worker is a READ-ONLY consumer: it reads source rows from the
  * PostgreSQL `search_reader` role and the Mongo dedup collection, and writes
  * exclusively to Elasticsearch. This validation is only about shape; the
  * read-only guarantee is enforced by the database role, never by this code.
+ *
+ * The HTTP API (SRCH-6) additionally needs the shared JWT secret to verify
+ * access tokens and the throttler settings — all optional here because the
+ * worker process does not need them.
  */
 export class SearchEnvironmentVariables {
   @IsString()
@@ -16,6 +29,60 @@ export class SearchEnvironmentVariables {
   @IsNumber()
   @Transform(({ value }) => Number(value))
   PORT: number = 3002;
+
+  @IsOptional()
+  @IsString()
+  API_PREFIX?: string;
+
+  @IsOptional()
+  @IsString()
+  API_VERSION?: string;
+
+  // Shared with the API (`JWT_SECRET`) to verify HS256-signed access tokens in
+  // the HTTP guards. Fail-closed: an empty/absent value rejects every request.
+  // Enforced to be at least 16 characters (API security rule) when present.
+  @IsOptional()
+  @IsString()
+  @MinLength(16)
+  @Transform(({ value }) =>
+    typeof value === 'string' && value.trim().length === 0 ? undefined : value,
+  )
+  JWT_SECRET?: string;
+
+  // Rate limiting (@nestjs/throttler) — mirrors the API conventions.
+  // THROTTLE_ENABLED accepts "true"/"false" (case-insensitive).
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  THROTTLE_ENABLED: boolean = true;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  THROTTLE_TTL_SECONDS: number = 60;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  THROTTLE_LIMIT: number = 100;
+
+  // Comma-separated allowlist for CORS (`credentials: true`).
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+
+  // Proxy hops count for `app.set('trust proxy', ...)` — must reflect the
+  // real topology (ALB = 1) to avoid X-Forwarded-For spoofing of the limiter.
+  @IsOptional()
+  @IsValidTrustProxy()
+  TRUST_PROXY?: string;
 
   @IsString()
   REDIS_HOST: string = 'localhost';

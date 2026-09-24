@@ -31,4 +31,49 @@ describe('validateSearchConfig', () => {
       validateSearchConfig({ SEARCH_DEDUP_TTL_SECONDS: '10' }),
     ).toThrow(/Invalid search configuration/);
   });
+
+  it('parses the throttle kill-switch from a string', () => {
+    expect(validateSearchConfig({ THROTTLE_ENABLED: 'False' }).THROTTLE_ENABLED).toBe(
+      false,
+    );
+    expect(validateSearchConfig({ THROTTLE_ENABLED: 'true' }).THROTTLE_ENABLED).toBe(
+      true,
+    );
+  });
+
+  it('rejects an invalid throttle flag and non-numeric limits', () => {
+    expect(() =>
+      validateSearchConfig({ THROTTLE_ENABLED: 'maybe' }),
+    ).toThrow(/Invalid search configuration/);
+    expect(() =>
+      validateSearchConfig({ THROTTLE_LIMIT: 'abc' }),
+    ).toThrow(/Invalid search configuration/);
+    expect(() =>
+      validateSearchConfig({ THROTTLE_TTL_SECONDS: '0' }),
+    ).toThrow(/Invalid search configuration/);
+  });
+
+  it('rejects a JWT secret shorter than 16 characters when set', () => {
+    expect(() =>
+      validateSearchConfig({ JWT_SECRET: 'short' }),
+    ).toThrow(/Invalid search configuration/);
+  });
+
+  it('accepts a long enough JWT secret when set', () => {
+    const secret = 'a-32-characters-long-jwt-secret-!';
+    expect(validateSearchConfig({ JWT_SECRET: secret }).JWT_SECRET).toBe(secret);
+  });
+
+  it('normalizes an empty JWT secret to unset', () => {
+    const validated = validateSearchConfig({ JWT_SECRET: '   ' });
+    expect(validated.JWT_SECRET).toBeUndefined();
+  });
+
+  it('honors HTTP defaults when no HTTP variables are set', () => {
+    const validated = validateSearchConfig({});
+    expect(validated.JWT_SECRET).toBeUndefined();
+    expect(validated.THROTTLE_TTL_SECONDS).toBe(60);
+    expect(validated.THROTTLE_LIMIT).toBe(100);
+    expect(validated.THROTTLE_ENABLED).toBe(true);
+  });
 });
