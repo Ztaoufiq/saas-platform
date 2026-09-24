@@ -27,6 +27,13 @@ export class ReconcileIndexUseCase {
     tenantId: TenantId;
     limit: number;
   }): Promise<ReconcileIndexResult> {
+    if (!input.tenantId || input.tenantId.trim().length === 0) {
+      throw new DomainError(
+        'tenantId is required',
+        'RECONCILE.INVALID_TENANT',
+      );
+    }
+
     if (!Number.isInteger(input.limit) || input.limit < 1) {
       throw new DomainError(
         'limit must be a positive integer',

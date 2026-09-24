@@ -83,12 +83,21 @@ describe('SearchUseCase', () => {
     expect(JSON.stringify(result.items)).not.toContain('updatedAt');
   });
 
-  it('strips internal keys nested inside the hit fields', async () => {
+  it('strips internal keys at any nesting depth', async () => {
     (queryRepository.search as jest.Mock).mockResolvedValue({
       hits: [
         {
           ...hit,
-          fields: { name: 'Acme', tenantId: 'tenant-1', updatedAt: '2026-01-01' },
+          fields: {
+            name: 'Acme',
+            tenantId: 'tenant-1',
+            updatedAt: '2026-01-01',
+            nested: {
+              tenantId: 'tenant-1',
+              label: 'ok',
+              list: [{ updatedAt: 'x' }, { keep: true }],
+            },
+          },
         },
       ],
       total: 1,
@@ -101,7 +110,12 @@ describe('SearchUseCase', () => {
       from: 0,
     });
 
-    expect(result.items[0]?.fields).toEqual({ name: 'Acme' });
+    expect(result.items[0]?.fields).toEqual({
+      name: 'Acme',
+      nested: { label: 'ok', list: [{}, { keep: true }] },
+    });
+    expect(JSON.stringify(result.items)).not.toContain('tenant-1');
+    expect(JSON.stringify(result.items)).not.toContain('updatedAt');
   });
 
   it('rejects an empty tenantId', async () => {

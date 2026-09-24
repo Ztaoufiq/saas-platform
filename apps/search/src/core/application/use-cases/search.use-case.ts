@@ -5,9 +5,28 @@ import type { SearchQueryRepository } from '../ports/search-query.repository';
 
 const MAX_SEARCH_LIMIT = 100;
 const MIN_QUERY_LENGTH = 2;
+// Bounds the offset pagination so `from + size` never exceeds the
+// Elasticsearch `max_result_window` (default 10 000).
+export const MAX_SEARCH_FROM = 9_900;
 
-// Internal keys that must never reach the client, even nested inside fields.
+// Internal keys that must never reach the client, at any depth.
 const INTERNAL_FIELD_KEYS: ReadonlySet<string> = new Set(['tenantId', 'updatedAt']);
+
+function stripInternalKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripInternalKeys);
+  }
+  if (value !== null && typeof value === 'object') {
+    const projected: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      if (!INTERNAL_FIELD_KEYS.has(key)) {
+        projected[key] = stripInternalKeys(child);
+      }
+    }
+    return projected;
+  }
+  return value;
+}
 
 export interface SearchResultItem {
   resourceType: SearchResourceType;
@@ -59,6 +78,12 @@ export class SearchUseCase {
         'SEARCH.INVALID_FROM',
       );
     }
+    if (input.from > MAX_SEARCH_FROM) {
+      throw new DomainError(
+        `from must not exceed ${MAX_SEARCH_FROM}`,
+        'SEARCH.INVALID_FROM',
+      );
+    }
 
     const result = await this.queryRepository.search({
       tenantId,
@@ -68,14 +93,9 @@ export class SearchUseCase {
     });
 
     // Projection: internal fields (tenantId, updatedAt) never reach the
-    // client, both at the top level and nested inside the hit fields.
+    // client, at the top level of the hit and at any nesting depth.
     const items = result.hits.map((hit) => {
-      const fields: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(hit.fields)) {
-        if (!INTERNAL_FIELD_KEYS.has(key)) {
-          fields[key] = value;
-        }
-      }
+      const fields = stripInternalKeys(hit.fields) as Record<string, unknown>;
       return {
         resourceType: hit.resourceType,
         resourceId: hit.resourceId,
