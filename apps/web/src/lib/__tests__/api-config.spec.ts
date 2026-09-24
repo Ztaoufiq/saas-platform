@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { apiBaseUrl, apiUrl } from '../api-config';
+import { apiBaseUrl, apiUrl, searchBaseUrl, searchUrl } from '../api-config';
 
 describe('api-config', () => {
   const originalEnv = process.env.NEXT_PUBLIC_API_URL;
@@ -44,5 +44,45 @@ describe('api-config', () => {
   it('adds a leading slash to the path when missing', () => {
     process.env.NEXT_PUBLIC_API_URL = 'http://api.test/api/v1';
     expect(apiUrl('users/me')).toBe('http://api.test/api/v1/users/me');
+  });
+});
+
+describe('search-config', () => {
+  const originalEnv = process.env.SEARCH_SERVICE_URL;
+
+  beforeEach(() => {
+    delete process.env.SEARCH_SERVICE_URL;
+  });
+
+  afterEach(() => {
+    if (originalEnv === undefined) {
+      delete process.env.SEARCH_SERVICE_URL;
+    } else {
+      process.env.SEARCH_SERVICE_URL = originalEnv;
+    }
+  });
+
+  it('falls back to the default search service URL', () => {
+    expect(searchBaseUrl()).toBe('http://localhost:3002/api/v1');
+  });
+
+  it('uses SEARCH_SERVICE_URL when set', () => {
+    process.env.SEARCH_SERVICE_URL = 'https://search.example.com/custom';
+    expect(searchBaseUrl()).toBe('https://search.example.com/custom');
+  });
+
+  it('builds a full URL with searchUrl', () => {
+    process.env.SEARCH_SERVICE_URL = 'http://search.test/api/v1';
+    expect(searchUrl('/search')).toBe('http://search.test/api/v1/search');
+  });
+
+  it('does not duplicate the trailing slash when searchUrl is called', () => {
+    process.env.SEARCH_SERVICE_URL = 'http://search.test/api/v1/';
+    expect(searchUrl('/search')).toBe('http://search.test/api/v1/search');
+  });
+
+  it('adds a leading slash to the path when missing', () => {
+    process.env.SEARCH_SERVICE_URL = 'http://search.test/api/v1';
+    expect(searchUrl('search')).toBe('http://search.test/api/v1/search');
   });
 });
