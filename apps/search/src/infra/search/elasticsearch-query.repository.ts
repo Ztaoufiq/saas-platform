@@ -49,6 +49,9 @@ export class ElasticSearchQueryRepository implements SearchQueryRepository {
         },
         from: params.from,
         size: params.limit,
+        // Exact totals: the default 10_000 cap on `hits.total` would corrupt
+        // `nextFrom` bookkeeping for tenants with more matches than that.
+        track_total_hits: true,
       });
     } catch (error) {
       throw new SearchIndexError(

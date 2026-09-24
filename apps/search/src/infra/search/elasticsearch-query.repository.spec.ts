@@ -61,6 +61,7 @@ describe('ElasticSearchQueryRepository', () => {
       },
       from: 0,
       size: 20,
+      track_total_hits: true,
     });
     expect(result.total).toBe(1);
     expect(result.hits[0]).toEqual({
