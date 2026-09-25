@@ -1,12 +1,18 @@
 import type { TenantId } from '../../domain/tenant-id';
 import { DomainError } from '../../errors/domain-error';
-import type { MetricsCollector } from '../ports/metrics-collector.port';
 import type { SearchIndexRepository } from '../ports/search-index.repository';
 import type { SearchSourceRepository } from '../ports/search-source.repository';
 
 export interface ReconcileIndexResult {
   scanned: number;
   repaired: number;
+  /**
+   * Maximum observed index lag (source updatedAt - indexed updatedAt, in
+   * seconds, floor 0) across the scanned documents that exist in the index.
+   * Exported for the scheduler to feed the `search_reconcile_lag_seconds`
+   * gauge (missing entries are repaired and do not contribute a value).
+   */
+  maxLagSeconds: number;
 }
 
 /**
@@ -20,7 +26,6 @@ export class ReconcileIndexUseCase {
   constructor(
     private readonly sourceRepository: SearchSourceRepository,
     private readonly indexRepository: SearchIndexRepository,
-    private readonly metrics: MetricsCollector,
   ) {}
 
   async execute(input: {
@@ -44,6 +49,7 @@ export class ReconcileIndexUseCase {
     let from = 0;
     let scanned = 0;
     let repaired = 0;
+    let maxLagSeconds = 0;
 
     for (;;) {
       const page = await this.sourceRepository.listForTenant(
@@ -69,6 +75,13 @@ export class ReconcileIndexUseCase {
           document.resourceType,
           document.resourceId,
         );
+        if (indexed) {
+          const lagSeconds = Math.max(
+            0,
+            (document.updatedAt.getTime() - indexed.updatedAt.getTime()) / 1000,
+          );
+          if (lagSeconds > maxLagSeconds) maxLagSeconds = lagSeconds;
+        }
         if (!indexed || indexed.updatedAt.getTime() < document.updatedAt.getTime()) {
           await this.indexRepository.upsert(document);
           repaired += 1;
@@ -81,8 +94,6 @@ export class ReconcileIndexUseCase {
       from += page.documents.length;
     }
 
-    this.metrics.recordJobProcessed('search.reconcile', 'completed');
-
-    return { scanned, repaired };
+    return { scanned, repaired, maxLagSeconds };
   }
 }

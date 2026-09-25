@@ -3,7 +3,6 @@ import {
   SearchDocument,
 } from '../../domain/search-document.entity';
 import { DomainError } from '../../errors/domain-error';
-import type { MetricsCollector } from '../ports/metrics-collector.port';
 import type { SearchIndexRepository } from '../ports/search-index.repository';
 import {
   type SearchSourceRepository,
@@ -25,6 +24,7 @@ function buildHarness(sourcePages: SearchSourcePage[]) {
     listForTenant: jest.fn().mockImplementation(async () => {
       return sourcePages.shift() ?? { documents: [], hasMore: false };
     }),
+    listTenantIds: jest.fn(),
   };
   const indexRepository: SearchIndexRepository = {
     upsert: jest.fn(),
@@ -33,23 +33,10 @@ function buildHarness(sourcePages: SearchSourcePage[]) {
     bulkUpsert: jest.fn(),
     countByTenant: jest.fn(),
   };
-  const metrics: MetricsCollector = {
-    recordJobProcessed: jest.fn(),
-    recordJobFailed: jest.fn(),
-    updateQueueDepth: jest.fn(),
-    incSearchIndexed: jest.fn(),
-    recordSearchReconcileLag: jest.fn(),
-    categorizeError: jest.fn(),
-    getMetricsText: jest.fn(),
-  };
 
-  const useCase = new ReconcileIndexUseCase(
-    sourceRepository,
-    indexRepository,
-    metrics,
-  );
+  const useCase = new ReconcileIndexUseCase(sourceRepository, indexRepository);
 
-  return { useCase, sourceRepository, indexRepository, metrics };
+  return { useCase, sourceRepository, indexRepository };
 }
 
 describe('ReconcileIndexUseCase', () => {
@@ -60,12 +47,8 @@ describe('ReconcileIndexUseCase', () => {
 
     const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
 
-    expect(result).toEqual({ scanned: 1, repaired: 1 });
+    expect(result).toEqual({ scanned: 1, repaired: 1, maxLagSeconds: 0 });
     expect(h.indexRepository.upsert).toHaveBeenCalledWith(missing);
-    expect(h.metrics.recordJobProcessed).toHaveBeenCalledWith(
-      'search.reconcile',
-      'completed',
-    );
   });
 
   it('re-upserts stale index entries (source updatedAt newer)', async () => {
@@ -87,7 +70,7 @@ describe('ReconcileIndexUseCase', () => {
 
     const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
 
-    expect(result).toEqual({ scanned: 1, repaired: 0 });
+    expect(result).toEqual({ scanned: 1, repaired: 0, maxLagSeconds: 0 });
     expect(h.indexRepository.upsert).not.toHaveBeenCalled();
   });
 
@@ -106,7 +89,7 @@ describe('ReconcileIndexUseCase', () => {
 
     const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 1 });
 
-    expect(result).toEqual({ scanned: 2, repaired: 2 });
+    expect(result).toEqual({ scanned: 2, repaired: 2, maxLagSeconds: 0 });
     expect(h.sourceRepository.listForTenant).toHaveBeenCalledTimes(2);
     expect(h.sourceRepository.listForTenant).toHaveBeenNthCalledWith(
       1,
@@ -129,7 +112,7 @@ describe('ReconcileIndexUseCase', () => {
 
     const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
 
-    expect(result).toEqual({ scanned: 0, repaired: 0 });
+    expect(result).toEqual({ scanned: 0, repaired: 0, maxLagSeconds: 0 });
     expect(h.sourceRepository.listForTenant).toHaveBeenCalledTimes(1);
   });
 
@@ -145,7 +128,7 @@ describe('ReconcileIndexUseCase', () => {
 
     const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
 
-    expect(result).toEqual({ scanned: 0, repaired: 0 });
+    expect(result).toEqual({ scanned: 0, repaired: 0, maxLagSeconds: 0 });
     expect(h.indexRepository.byResource).not.toHaveBeenCalled();
     expect(h.indexRepository.upsert).not.toHaveBeenCalled();
   });
@@ -169,6 +152,57 @@ describe('ReconcileIndexUseCase', () => {
     await expect(
       h.useCase.execute({ tenantId: 'tenant-1', limit: 0 }),
     ).rejects.toBeInstanceOf(DomainError);
+    await expect(
+      h.useCase.execute({ tenantId: 'tenant-1', limit: -1 }),
+    ).rejects.toBeInstanceOf(DomainError);
     expect(h.sourceRepository.listForTenant).not.toHaveBeenCalled();
+  });
+
+  it('rejects a blank tenantId', async () => {
+    const h = buildHarness([]);
+
+    await expect(
+      h.useCase.execute({ tenantId: '', limit: 50 }),
+    ).rejects.toMatchObject({ code: 'RECONCILE.INVALID_TENANT' });
+    await expect(
+      h.useCase.execute({ tenantId: '   ', limit: 50 }),
+    ).rejects.toMatchObject({ code: 'RECONCILE.INVALID_TENANT' });
+    expect(h.sourceRepository.listForTenant).not.toHaveBeenCalled();
+  });
+
+  it('reports a zero lag and skips the upsert when the index is newer than the source', async () => {
+    const source = doc('project-1', '2026-09-20T10:00:00.000Z');
+    const newerIndex = doc('project-1', '2026-09-20T12:00:00.000Z');
+    const h = buildHarness([{ documents: [source], hasMore: false }]);
+    (h.indexRepository.byResource as jest.Mock).mockResolvedValue(newerIndex);
+
+    const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
+
+    expect(result).toEqual({ scanned: 1, repaired: 0, maxLagSeconds: 0 });
+    expect(h.indexRepository.upsert).not.toHaveBeenCalled();
+  });
+
+  it('reports the maximum observed lag across the scanned documents', async () => {
+    const h = buildHarness([
+      {
+        documents: [
+          doc('project-1', '2026-09-20T12:00:00.000Z'),
+          doc('project-2', '2026-09-20T12:00:10.000Z'),
+        ],
+        hasMore: false,
+      },
+    ]);
+    (h.indexRepository.byResource as jest.Mock).mockImplementation(
+      async (_tenant: string, _type: string, resourceId: string) =>
+        doc(resourceId, '2026-09-20T10:00:00.000Z'),
+    );
+
+    const result = await h.useCase.execute({ tenantId: 'tenant-1', limit: 50 });
+
+    // 2h for project-1 (2:00:00 - 0:00:00) drives the max; project-2 is
+    // 2h00m10s behind and both are repaired.
+    expect(result.maxLagSeconds).toBe(7210);
+    expect(result).toEqual({ scanned: 2, repaired: 2, maxLagSeconds: 7210 });
+    expect(h.indexRepository.upsert).toHaveBeenCalledTimes(2);
   });
 });
