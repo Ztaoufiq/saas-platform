@@ -23,6 +23,7 @@ import {
 } from '../dedup/schemas/search-processed-event.schema';
 import { PgSourceEnricher } from '../extract/pg-source.enricher';
 import { PromClientMetricsCollector } from '../metrics/prom-client-metrics.collector';
+import { buildBullRootOptions } from '../queue/bull-root-options';
 import { SearchIndexerProcessor } from '../queue/search-indexer.processor';
 import { ReadInvoiceEntity } from '../read-models/read-invoice.entity';
 import { ReadProjectEntity } from '../read-models/read-project.entity';
@@ -52,12 +53,7 @@ import { ElasticsearchModule } from '../search/elasticsearch.module';
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        connection: {
-          host: config.get<string>('REDIS_HOST', 'localhost'),
-          port: config.get<number>('REDIS_PORT', 6379),
-        },
-      }),
+      useFactory: (config: ConfigService) => buildBullRootOptions(config),
     }),
     BullModule.registerQueue({ name: QUEUES.SEARCH }),
     MongooseModule.forRootAsync({
