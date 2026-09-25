@@ -49,6 +49,7 @@ describe('search core ports contract', () => {
     };
     const sourceRepository: SearchSourceRepository = {
       listForTenant: jest.fn(),
+      listTenantIds: jest.fn(),
     };
     const metrics: MetricsCollector = {
       recordJobProcessed: jest.fn(),

@@ -17,6 +17,15 @@ export interface SearchSourceRepository {
     from: number,
     limit: number,
   ): Promise<SearchSourcePage>;
+  /**
+   * Lists every tenant that has at least one indexable source document
+   * (union of the users, projects and invoices tables). Used by the periodic
+   * reconciliation scheduler (SRCH-8) to fan out per-tenant reconciles.
+   *
+   * Known limitation: subscriptions are not an indexable source today, so an
+   * index entry for a subscription is only refreshed on domain events.
+   */
+  listTenantIds(): Promise<TenantId[]>;
 }
 
 export const SEARCH_SOURCE_REPOSITORY = Symbol('SEARCH_SOURCE_REPOSITORY');
