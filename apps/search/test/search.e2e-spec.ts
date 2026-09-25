@@ -1,8 +1,10 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { getDataSourceToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { sign } from 'jsonwebtoken';
 import request from 'supertest';
+import { QUEUES } from '@saas/shared';
 import { AppModule } from '../src/app.module';
 import { HttpExceptionFilter } from '../src/common/filters/http-exception.filter';
 import {
@@ -17,6 +19,7 @@ import {
 import { SearchDocument } from '../src/core/domain/search-document.entity';
 import { SEARCH_RESOURCE_TYPES } from '../src/core/domain/search-document.entity';
 import { ELASTICSEARCH_CLIENT } from '../src/infra/search/elasticsearch.constants';
+import { SearchReconcileProcessor } from '../src/infra/reconcile/search-reconcile.processor';
 
 const JWT_SECRET = 'e2e-jwt-secret-that-is-long-enough-123456';
 
@@ -52,7 +55,10 @@ describe('Search API (e2e', () => {
     bulkUpsert: jest.fn(),
     countByTenant: jest.fn(),
   };
-  const sourceRepository = { listForTenant: jest.fn() };
+  const sourceRepository = {
+    listForTenant: jest.fn(),
+    listTenantIds: jest.fn().mockResolvedValue([]),
+  };
 
   beforeAll(async () => {
     process.env.JWT_SECRET = JWT_SECRET;
@@ -74,6 +80,12 @@ describe('Search API (e2e', () => {
       .useValue(indexRepository)
       .overrideProvider(SEARCH_SOURCE_REPOSITORY)
       .useValue(sourceRepository)
+      // The reconciliation scheduler is stubbed: BullMQ would otherwise open a
+      // Redis connection during bootstrap and keep the Jest worker alive.
+      .overrideProvider(SearchReconcileProcessor)
+      .useValue({})
+      .overrideProvider(getQueueToken(QUEUES.SEARCH_RECONCILE))
+      .useValue({ add: jest.fn() })
       .compile();
 
     app = moduleRef.createNestApplication();

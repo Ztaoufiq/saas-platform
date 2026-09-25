@@ -21,7 +21,9 @@ import { SearchModule } from './modules/search/search.module';
  * Composition root of the search HTTP API. It serves the search index through
  * Elasticsearch, lists the source of truth through the read-only PostgreSQL
  * `search_reader` role, and never consumes the `search` BullMQ queue (that is
- * the dedicated worker process, `npm run start:worker`).
+ * the dedicated worker process, `npm run start:worker`). It does own the
+ * `search.reconcile` job scheduler though: the periodic reconciliation is a
+ * hosted service of the HTTP process, since it needs no worker-only dependency.
  */
 @Module({
   imports: [
