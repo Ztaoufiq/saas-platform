@@ -1,6 +1,7 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -9,6 +10,9 @@ import {
   validateSync,
 } from 'class-validator';
 import { IsValidTrustProxy } from './trust-proxy';
+
+export const DEFAULT_REINDEX_INTERVAL_MS = 300_000;
+export const DEFAULT_REINDEX_BATCH_SIZE = 50;
 
 /**
  * Validated environment for the search service (worker + HTTP API).
@@ -137,6 +141,22 @@ export class SearchEnvironmentVariables {
   @Min(60)
   @Transform(({ value }) => Number(value))
   SEARCH_DEDUP_TTL_SECONDS: number = 604_800;
+
+  // Interval of the `search-reconcile` BullMQ job scheduler (SRCH-8): it
+  // enqueues a tick every interval, covering best-effort fan-out gaps (search
+  // event dropped while the outbox was already marked PROCESSED). Default 5
+  // minutes.
+  @IsInt()
+  @Min(1000)
+  @Transform(({ value }) => Number(value))
+  SEARCH_REINDEX_INTERVAL_MS: number = DEFAULT_REINDEX_INTERVAL_MS;
+
+  // Page size used by the reconciler to walk every source document of a tenant
+  // (it paginates until `hasMore` is false, so this is not a per-tick cap).
+  @IsInt()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  SEARCH_REINDEX_BATCH_SIZE: number = DEFAULT_REINDEX_BATCH_SIZE;
 
   @IsOptional()
   @IsString()

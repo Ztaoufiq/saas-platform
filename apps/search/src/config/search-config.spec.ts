@@ -1,4 +1,9 @@
-import { SearchEnvironmentVariables, validateSearchConfig } from './search-config';
+import {
+  DEFAULT_REINDEX_BATCH_SIZE,
+  DEFAULT_REINDEX_INTERVAL_MS,
+  SearchEnvironmentVariables,
+  validateSearchConfig,
+} from './search-config';
 
 describe('validateSearchConfig', () => {
   it('accepts defaults when no variables are set', () => {
@@ -75,5 +80,44 @@ describe('validateSearchConfig', () => {
     expect(validated.THROTTLE_TTL_SECONDS).toBe(60);
     expect(validated.THROTTLE_LIMIT).toBe(100);
     expect(validated.THROTTLE_ENABLED).toBe(true);
+  });
+
+  it('defaults the reconciliation interval and batch size', () => {
+    const validated = validateSearchConfig({});
+    expect(validated.SEARCH_REINDEX_INTERVAL_MS).toBe(
+      DEFAULT_REINDEX_INTERVAL_MS,
+    );
+    expect(validated.SEARCH_REINDEX_INTERVAL_MS).toBe(300_000);
+    expect(validated.SEARCH_REINDEX_BATCH_SIZE).toBe(
+      DEFAULT_REINDEX_BATCH_SIZE,
+    );
+    expect(validated.SEARCH_REINDEX_BATCH_SIZE).toBe(50);
+  });
+
+  it('honors the configured reconciliation interval and batch size', () => {
+    const validated = validateSearchConfig({
+      SEARCH_REINDEX_INTERVAL_MS: '60000',
+      SEARCH_REINDEX_BATCH_SIZE: '25',
+    });
+    expect(validated.SEARCH_REINDEX_INTERVAL_MS).toBe(60_000);
+    expect(validated.SEARCH_REINDEX_BATCH_SIZE).toBe(25);
+  });
+
+  it('rejects reconciliation settings below their minimum', () => {
+    expect(() =>
+      validateSearchConfig({ SEARCH_REINDEX_INTERVAL_MS: '500' }),
+    ).toThrow(/Invalid search configuration/);
+    expect(() =>
+      validateSearchConfig({ SEARCH_REINDEX_BATCH_SIZE: '0' }),
+    ).toThrow(/Invalid search configuration/);
+  });
+
+  it('rejects fractional reconciliation settings', () => {
+    expect(() =>
+      validateSearchConfig({ SEARCH_REINDEX_BATCH_SIZE: '1.5' }),
+    ).toThrow(/Invalid search configuration/);
+    expect(() =>
+      validateSearchConfig({ SEARCH_REINDEX_INTERVAL_MS: '1000.5' }),
+    ).toThrow(/Invalid search configuration/);
   });
 });
