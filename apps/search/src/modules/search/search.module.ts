@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { BullModule } from '@nestjs/bullmq';
+import { QUEUES } from '@saas/shared';
 import { DeleteIndexedResourceUseCase } from '../../core/application/use-cases/delete-indexed-resource.use-case';
 import { ReconcileIndexUseCase } from '../../core/application/use-cases/reconcile-index.use-case';
 import { SearchUseCase } from '../../core/application/use-cases/search.use-case';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { JwtVerifyingGuard } from '../../common/tenancy/jwt-verifying.guard';
 import { TenantGuard } from '../../common/tenancy/tenant.guard';
-import { METRICS_COLLECTOR } from '../../core/application/ports/metrics-collector.port';
-import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
 import {
   SEARCH_INDEX_REPOSITORY,
   type SearchIndexRepository,
@@ -19,6 +20,8 @@ import {
   SEARCH_SOURCE_REPOSITORY,
   type SearchSourceRepository,
 } from '../../core/application/ports/search-source.repository';
+import { buildBullRootOptions } from '../../infra/queue/bull-root-options';
+import { SearchReconcileProcessor } from '../../infra/reconcile/search-reconcile.processor';
 import { PgSearchSourceRepository } from '../../infra/read-models/pg-search-source.repository';
 import { ElasticsearchModule } from '../../infra/search/elasticsearch.module';
 import { SearchController } from './search.controller';
@@ -36,7 +39,16 @@ import { SearchController } from './search.controller';
  * the use cases constructed without their ports.
  */
 @Module({
-  imports: [ElasticsearchModule],
+  imports: [
+    ElasticsearchModule,
+    ConfigModule,
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => buildBullRootOptions(config),
+    }),
+    BullModule.registerQueue({ name: QUEUES.SEARCH_RECONCILE }),
+  ],
   controllers: [SearchController],
   providers: [
     JwtVerifyingGuard,
@@ -57,9 +69,8 @@ import { SearchController } from './search.controller';
       useFactory: (
         sourceRepository: SearchSourceRepository,
         indexRepository: SearchIndexRepository,
-        metrics: MetricsCollector,
-      ) => new ReconcileIndexUseCase(sourceRepository, indexRepository, metrics),
-      inject: [SEARCH_SOURCE_REPOSITORY, SEARCH_INDEX_REPOSITORY, METRICS_COLLECTOR],
+      ) => new ReconcileIndexUseCase(sourceRepository, indexRepository),
+      inject: [SEARCH_SOURCE_REPOSITORY, SEARCH_INDEX_REPOSITORY],
     },
     {
       provide: DeleteIndexedResourceUseCase,
@@ -67,6 +78,7 @@ import { SearchController } from './search.controller';
         new DeleteIndexedResourceUseCase(indexRepository),
       inject: [SEARCH_INDEX_REPOSITORY],
     },
+    SearchReconcileProcessor,
   ],
 })
 export class SearchModule {}

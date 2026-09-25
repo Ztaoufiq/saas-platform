@@ -69,14 +69,15 @@ export class SearchController {
       'Réconciliation de l’index du tenant contre la source de vérité (RBAC owner/admin)',
   })
   @ApiResponse({ status: HttpStatus.OK, type: ReconcileResponseDto })
-  reindex(
+  async reindex(
     @Body() body: ReindexDto,
     @TenantId() tenantId?: string,
   ): Promise<ReconcileResponseDto> {
-    return this.reconcileUseCase.execute({
+    const result = await this.reconcileUseCase.execute({
       tenantId: tenantId ?? '',
       limit: body.limit,
     });
+    return { scanned: result.scanned, repaired: result.repaired };
   }
 
   @Delete('resources')
