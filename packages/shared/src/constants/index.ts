@@ -19,4 +19,6 @@ export const QUEUES = {
   N8N: 'n8n',
   SEARCH: 'search',
   OUTBOX: 'outbox',
+  /** Periodic index reconciliation scheduler (SRCH-8): `search.reconcile`. */
+  SEARCH_RECONCILE: 'search.reconcile',
 } as const;
