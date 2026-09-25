@@ -29,8 +29,18 @@ type TableName = 'users' | 'projects' | 'invoices';
 // and record every `find` options object for tenant scoping assertions.
 function createDataSource(
   rowsByTable: Record<TableName, unknown[]>,
-): { dataSource: DataSource; calls: Record<TableName, FindOptions[]> } {
+  tenantIdsByTable: Record<TableName, { tenantId: string }[]> = {
+    users: [{ tenantId: 'tenant-a' }],
+    projects: [{ tenantId: 'tenant-a' }],
+    invoices: [{ tenantId: 'tenant-a' }],
+  },
+): {
+  dataSource: DataSource;
+  calls: Record<TableName, FindOptions[]>;
+  projection: unknown[][];
+} {
   const calls: Record<TableName, FindOptions[]> = { users: [], projects: [], invoices: [] };
+  const projection: unknown[][] = [];
 
   const dataSource = {
     getRepository: (entity: unknown) => {
@@ -48,11 +58,25 @@ function createDataSource(
             options.where.tenantId === 'tenant-a' ? rowsByTable[table] : [];
           return filtered.slice(0, options.take) as never[];
         },
+        createQueryBuilder: () => {
+          const builder = {
+            select: (...args: unknown[]) => {
+              projection.push(args);
+              return builder;
+            },
+            distinct: (...args: unknown[]) => {
+              projection.push(args);
+              return builder;
+            },
+            getRawMany: async () => tenantIdsByTable[table],
+          };
+          return builder;
+        },
       };
     },
   } as unknown as DataSource;
 
-  return { dataSource, calls };
+  return { dataSource, calls, projection };
 }
 
 describe('PgSearchSourceRepository', () => {
@@ -142,5 +166,56 @@ describe('PgSearchSourceRepository', () => {
     const user = page.documents.find((doc) => doc.resourceType === SEARCH_RESOURCE_TYPES.USER);
     expect(user?.resourceId).toBe('u1');
     expect(user?.fields).toMatchObject({ displayName: 'Alice' });
+  });
+
+  it('unions and deduplicates the tenant ids of the three source tables', async () => {
+    const built = createDataSource(
+      { users: [], projects: [], invoices: [] },
+      {
+        users: [{ tenantId: 'tenant-a' }, { tenantId: 'tenant-b' }],
+        projects: [{ tenantId: 'tenant-a' }, { tenantId: 'tenant-c' }],
+        invoices: [{ tenantId: 'tenant-b' }],
+      },
+    );
+    const repo = new PgSearchSourceRepository(built.dataSource);
+
+    await expect(repo.listTenantIds()).resolves.toEqual([
+      'tenant-a',
+      'tenant-b',
+      'tenant-c',
+    ]);
+    // Each table must select the tenantId column only, distinctly: projecting
+    // the whole row would load every user/project/invoice in memory.
+    expect(built.projection).toEqual([
+      ['r.tenantId', 'tenantId'],
+      [true],
+      ['r.tenantId', 'tenantId'],
+      [true],
+      ['r.tenantId', 'tenantId'],
+      [true],
+    ]);
+  });
+
+  it('filters null and empty tenant ids returned by the query builder', async () => {
+    const built = createDataSource(
+      { users: [], projects: [], invoices: [] },
+      {
+        users: [
+          { tenantId: 'tenant-a' },
+          { tenantId: '' },
+          { tenantId: null },
+        ] as unknown as { tenantId: string }[],
+        projects: [],
+        invoices: [{ tenantId: null }, { tenantId: 'tenant-z' }] as unknown as {
+          tenantId: string;
+        }[],
+      },
+    );
+    const repo = new PgSearchSourceRepository(built.dataSource);
+
+    await expect(repo.listTenantIds()).resolves.toEqual([
+      'tenant-a',
+      'tenant-z',
+    ]);
   });
 });

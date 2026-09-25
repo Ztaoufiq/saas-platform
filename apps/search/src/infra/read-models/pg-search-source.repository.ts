@@ -68,6 +68,30 @@ export class PgSearchSourceRepository implements SearchSourceRepository {
     return { documents, hasMore };
   }
 
+  /**
+   * Union of the tenant ids present in the three indexable source tables,
+   * deduplicated and with null/empty ids filtered out. Powers the fan-out of
+   * the periodic reconciliation scheduler (SRCH-8).
+   */
+  async listTenantIds(): Promise<TenantId[]> {
+    const tenantIds = new Set<string>();
+    for (const entity of [ReadUserEntity, ReadProjectEntity, ReadInvoiceEntity]) {
+      const rows = await this.dataSource
+        .getRepository(entity)
+        .createQueryBuilder('r')
+        .select('r.tenantId', 'tenantId')
+        .distinct(true)
+        .getRawMany<{ tenantId: string }>();
+
+      for (const row of rows) {
+        if (typeof row?.tenantId === 'string' && row.tenantId.length > 0) {
+          tenantIds.add(row.tenantId);
+        }
+      }
+    }
+    return [...tenantIds];
+  }
+
   private async fetchUsers(
     tenantId: TenantId,
     take: number,
