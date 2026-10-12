@@ -18,7 +18,7 @@ async function bootstrap(): Promise<void> {
 
   const prefix = config.get<string>('API_PREFIX', 'api');
   const version = config.get<string>('API_VERSION', 'v1');
-  const port = config.get<number>('PORT', 3002);
+  const port = config.get<number>('PORT', 3003);
 
   const trustProxy = config.get<string | undefined>('TRUST_PROXY');
   if (trustProxy && trustProxy.trim().length > 0) {

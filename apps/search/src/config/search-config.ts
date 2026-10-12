@@ -30,9 +30,10 @@ export class SearchEnvironmentVariables {
   @IsString()
   NODE_ENV: string = 'development';
 
+  // 3003 in the local stack: port 3002 is published by Grafana.
   @IsNumber()
   @Transform(({ value }) => Number(value))
-  PORT: number = 3002;
+  PORT: number = 3003;
 
   @IsOptional()
   @IsString()

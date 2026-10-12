@@ -14,6 +14,11 @@ describe('validateSearchConfig', () => {
     expect(validated.SEARCH_DEDUP_TTL_SECONDS).toBe(604_800);
   });
 
+  it('defaults the HTTP port to 3003 and honors an override', () => {
+    expect(validateSearchConfig({}).PORT).toBe(3003);
+    expect(validateSearchConfig({ PORT: '4000' }).PORT).toBe(4000);
+  });
+
   it('honors provided values', () => {
     const validated = validateSearchConfig({
       MONGO_URI: 'mongodb://mongo:27017/search',
