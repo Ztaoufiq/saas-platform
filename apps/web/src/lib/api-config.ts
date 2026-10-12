@@ -2,7 +2,7 @@ import { API_PREFIX, API_VERSION } from '@saas/shared';
 
 const BASE_URL_FALLBACK = `http://localhost:3001${API_PREFIX}/${API_VERSION}`;
 
-const SEARCH_BASE_URL_FALLBACK = `http://localhost:3002${API_PREFIX}/${API_VERSION}`;
+const SEARCH_BASE_URL_FALLBACK = `http://localhost:3003${API_PREFIX}/${API_VERSION}`;
 
 export function apiBaseUrl(): string {
   const envUrl = process.env.NEXT_PUBLIC_API_URL;

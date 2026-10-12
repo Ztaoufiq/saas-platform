@@ -63,7 +63,7 @@ describe('search-config', () => {
   });
 
   it('falls back to the default search service URL', () => {
-    expect(searchBaseUrl()).toBe('http://localhost:3002/api/v1');
+    expect(searchBaseUrl()).toBe('http://localhost:3003/api/v1');
   });
 
   it('uses SEARCH_SERVICE_URL when set', () => {
