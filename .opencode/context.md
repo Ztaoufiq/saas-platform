@@ -7,6 +7,10 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 - **Frontend** : Next.js (App Router, TypeScript) dans `apps/web`.
 - **Backend** : NestJS (TypeScript) dans `apps/api`, organisé en `core/` (domaine),
   `infra/` (adaptateurs) et `modules/` (composition root NestJS).
+- **Service de recherche** : workspace `apps/search` (NestJS) — indexeur
+  Elasticsearch (prod : OpenSearch AWS), consomme la file BullMQ `search`
+  (fan-out outbox best-effort) ; l'indexeur n'est jamais pointé par le trafic
+  HTTP d'écriture.
 - **Base de données** : PostgreSQL (TypeORM) pour les données relationnelles
   (tenants, utilisateurs) et MongoDB/DocumentDB (Mongoose) pour les documents
   (logs d'audit, événements).
@@ -24,7 +28,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel (2026-09-02)
+## État actuel (2026-10-12)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
@@ -65,14 +69,27 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   déclenchés par les événements domaine via la file `n8n`, webhook callback
   (guard fail-closed, SSRF-safe).
 - **Monitoring** (`monitoring`) : métriques Prometheus (`MetricsCollector`).
+- **Search** (`apps/search`) : workspace dédié (Clean Architecture) — domaine
+  `SearchDocument`, ports (`SearchIndexRepository`, `SearchQueryRepository`,
+  `SearchEnricher`, `SearchDedupStore`, `SearchSourceRepository`,
+  `MetricsCollector`, `CorrelationContext`), 4 use cases (index/search/reconcile/
+  delete). Adapters : Elasticsearch (index + query, `term: { tenantId }`
+  obligatoire), enricheur PostgreSQL read-only (rôle `search_reader`), dédup
+  MongoDB (`search_processed_events`), 2 entrypoints (`main.ts` REST avec
+  `GET /search`, `POST /search/reindex`, `DELETE /search/resources`,
+  `GET /metrics` ; `worker.ts` consommateur) ; réconciliation périodique
+  (`search.reconcile` via `upsertJobScheduler`). Auth locale via
+  `@saas/shared-auth` (`validateAccessTokenPayload` + `assertTenantAccess`).
 
 ### Événementiel (outbox transactionnel — pattern clé)
-- 6 files **BullMQ** : `audit`, `email`, `events`, `billing`, `n8n`, `outbox`.
+- 8 files **BullMQ** : `audit`, `email`, `events`, `billing`, `n8n`, `outbox`
+  (API) + `search`, `search.reconcile` (service de recherche).
 - **Pattern Transactional Outbox** : les use cases écrivent l'`OutboxEntry`
   en PostgreSQL EN MÊME TEMPS que l'entité métier (atomicité totale via le
   port `TransactionManager` + propagation du manager ambiant). Un relay
   (`OutboxRelayProcessor` sur queue `outbox`, `FOR UPDATE SKIP LOCKED`,
-  dead-letter à `maxAttempts`) fan-out vers `events` + `n8n`.
+  dead-letter à `maxAttempts`) fan-out vers `events` + `n8n` + `search`
+  (best-effort ; `events` reste la file canonique du mark `PROCESSED`).
 - Événements domaine (`core/domain/domain-event.ts`) : `user.registered`,
   `project.created`, `invoice.created`, `invoice.paid`, `subscription.created`.
 - L'audit (BullMQ) et les effets de bord asynchrones restent HORS transaction.
@@ -80,10 +97,17 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 ### Persistance & infra
 - **PostgreSQL** (TypeORM, `synchronize:false`, migrations versionnées +
   index performance) : tenants, users, projects, invoices, subscriptions,
-  workflows, **outbox**.
-- **MongoDB/DocumentDB** (Mongoose) : audit logs.
+  workflows, **outbox**. Rôle lecture seule `search_reader` provisionné par la
+  migration `1700000000007-CreateSearchReaderRole` (CONNECT + USAGE + SELECT,
+  aucune écriture).
+- **MongoDB/DocumentDB** (Mongoose) : audit logs ; dédup des événements indexés
+  (`search_processed_events`, côté search).
 - **Redis** : cache (cache-manager + Keyv), files BullMQ, refresh tokens,
   échange one-time OAuth2.
+- **Elasticsearch** (service search) : moteur d'index/recherche ; local
+  `elasticsearch:8` single-node via `docker-compose` (port 9200 loopback, démarré
+  explicitement), prod OpenSearch AWS en VPC privé (Terraform, SRCH-10). Le
+  service HTTP search écoute sur le port **3003** (Grafana occupe 3002).
 - **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
   config SMTP optionnelle (`SMTP_HOST`).
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
@@ -111,6 +135,8 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 67 suites / 337 tests (Jest). **E2E** : 11 suites / 90+ tests
-  (supertest, nécessite DB). **Web** : 14 suites / 79 tests (Vitest).e2e outbox/atomicité écrits mais non exécutés (pas de Docker) → à valider
-  en réel quand DB dispo.
+- **API** : 69 suites / 348 tests (Jest). **E2E** : 11 suites / 90+ tests
+  (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
+  **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
+- e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
+  (pas de Docker) → à valider en réel quand DB dispo.
