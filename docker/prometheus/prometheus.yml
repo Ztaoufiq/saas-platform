@@ -9,3 +9,10 @@ scrape_configs:
       - targets: ['host.docker.internal:3001']
         labels:
           app: 'saas-api'
+
+  - job_name: 'saas-search'
+    metrics_path: '/api/v1/metrics'
+    static_configs:
+      - targets: ['host.docker.internal:3003']
+        labels:
+          app: 'saas-search'

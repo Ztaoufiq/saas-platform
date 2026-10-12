@@ -1,0 +1,305 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "text",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+      "options": {
+        "mode": "markdown",
+        "content": "# SaaS Search — two processes\n\n| Process | Command | Role |\n| --- | --- | --- |\n| HTTP API | `npm run start -w @saas/search` | Search endpoints + `GET /api/v1/metrics` |\n| Indexer worker | `npm run start:worker -w @saas/search` | Consumes the `search` BullMQ queue, runs the `search.reconcile` scheduler, writes to Elasticsearch |\n\n**What Prometheus scrapes today:** job `saas-search` → `host.docker.internal:3003/api/v1/metrics`, i.e. the **HTTP process only**. That endpoint exposes the prom-client default metrics (`process_*`, `nodejs_*`) and **zero `search_*` series**.\n\n**Consequence:** every `search_*` panel below is produced by the *worker* process, which exposes no HTTP endpoint yet. Those panels stay empty until a worker-side metrics endpoint is exposed (tracked follow-up). The `process_*` / `nodejs_*` panels are the HTTP process.\n\n`search_bullmq_queue_depth` is deliberately not charted: nothing calls `updateQueueDepth`, so the gauge is never written."
+      },
+      "title": "Read this first",
+      "transparent": false
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Search HTTP process (the only process the `saas-search` job scrapes).",
+      "targets": [
+        {
+          "expr": "time() - process_start_time_seconds{job=\"saas-search\"}",
+          "legendFormat": "uptime"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 60 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Documents Indexed",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_indexed_total` is emitted by the search WORKER process (BullMQ `search` queue), not by the HTTP process scraped by the `saas-search` job. Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "sum(search_indexed_total{job=\"saas-search\"})",
+          "legendFormat": "indexed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "steps": [
+              { "color": "blue", "value": null }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Jobs Failed",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_bullmq_jobs_failed_total` is emitted by the search WORKER process. Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "sum(search_bullmq_jobs_failed_total{job=\"saas-search\"})",
+          "legendFormat": "failed"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Reconcile Lag",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_reconcile_lag_seconds` is emitted by the search WORKER process (job `search.reconcile`). Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "search_reconcile_lag_seconds{job=\"saas-search\"}",
+          "legendFormat": "lag"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 60 },
+              { "color": "red", "value": 300 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Indexed Documents Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_indexed_total` is emitted by the search WORKER process. Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "sum(rate(search_indexed_total{job=\"saas-search\"}[5m])) by (resource_type)",
+          "legendFormat": "{{resource_type}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "pointSize": 5
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Jobs Processed Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_bullmq_jobs_processed_total` is emitted by the search WORKER process (queues `search` and `search.reconcile`). Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "sum(rate(search_bullmq_jobs_processed_total{job=\"saas-search\"}[5m])) by (queue, status)",
+          "legendFormat": "{{queue}} {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 20
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Jobs Failed Rate",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 21 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_bullmq_jobs_failed_total` split by the worker's error category (timeout, connection_refused, not_found, unknown). Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "sum(rate(search_bullmq_jobs_failed_total{job=\"saas-search\"}[5m])) by (queue, error)",
+          "legendFormat": "{{queue}} {{error}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 15
+          },
+          "unit": "ops"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Reconcile Lag (index vs source of truth)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 21 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "`search_reconcile_lag_seconds` is emitted by the search WORKER process. Stays empty until the worker exposes a metrics endpoint (tracked follow-up).",
+      "targets": [
+        {
+          "expr": "search_reconcile_lag_seconds{job=\"saas-search\"}",
+          "legendFormat": "lag"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 20
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "CPU Usage (HTTP process)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 29 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "prom-client default metric of the search HTTP process — the worker is a separate, unscraped process.",
+      "targets": [
+        {
+          "expr": "rate(process_cpu_seconds_total{job=\"saas-search\"}[5m])",
+          "legendFormat": "CPU"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 20
+          },
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Heap Memory Usage (HTTP process)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 29 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "prom-client default metrics of the search HTTP process — the worker is a separate, unscraped process.",
+      "targets": [
+        {
+          "expr": "process_resident_memory_bytes{job=\"saas-search\"}",
+          "legendFormat": "RSS"
+        },
+        {
+          "expr": "nodejs_heap_size_used_bytes{job=\"saas-search\"}",
+          "legendFormat": "Heap Used"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 15
+          },
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "title": "Active Handles / Event Loop Lag (HTTP process)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 37 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "prom-client default metrics of the search HTTP process — the worker is a separate, unscraped process.",
+      "targets": [
+        {
+          "expr": "nodejs_active_handles_total{job=\"saas-search\"}",
+          "legendFormat": "Active Handles"
+        },
+        {
+          "expr": "nodejs_eventloop_lag_seconds{job=\"saas-search\"}",
+          "legendFormat": "Event Loop Lag"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      }
+    }
+  ],
+  "refresh": "1m",
+  "schemaVersion": 39,
+  "tags": ["saas", "elasticsearch", "prometheus"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "SaaS Search Overview",
+  "uid": "saas-search-overview",
+  "version": 1
+}
