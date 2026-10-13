@@ -237,3 +237,41 @@ resource "aws_security_group_rule" "redis_ingress_cluster" {
   source_security_group_id = aws_security_group.eks_cluster.id
   description              = "Redis from EKS control plane"
 }
+
+# OpenSearch Security Group
+resource "aws_security_group" "opensearch" {
+  name        = "${local.name}-opensearch"
+  vpc_id      = aws_vpc.main.id
+  description = "Security group for OpenSearch domain"
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = merge(local.tags, {
+    Name = "${local.name}-opensearch"
+  })
+}
+
+resource "aws_security_group_rule" "opensearch_ingress_https_from_eks_nodes" {
+  security_group_id        = aws_security_group.opensearch.id
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.eks_nodes.id
+  description              = "HTTPS access from EKS worker nodes"
+}
+
+resource "aws_security_group_rule" "opensearch_ingress_https_from_eks_cluster" {
+  security_group_id        = aws_security_group.opensearch.id
+  type                     = "ingress"
+  from_port                = 443
+  to_port                  = 443
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.eks_cluster.id
+  description              = "HTTPS access from EKS control plane"
+}

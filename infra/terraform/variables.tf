@@ -155,3 +155,35 @@ variable "bastion_allowed_cidrs" {
   type        = list(string)
   default     = []
 }
+
+# --- Search (OpenSearch) -----------------------------------------------------
+
+variable "opensearch_engine_version" {
+  description = "Version du moteur OpenSearch"
+  type        = string
+  default     = "OpenSearch_2.13"
+}
+
+variable "opensearch_instance_type" {
+  description = "Type d'instance OpenSearch"
+  type        = string
+  default     = "t3.small.search"
+}
+
+variable "opensearch_instance_count" {
+  description = "Nombre d'instances OpenSearch"
+  type        = number
+  default     = 1
+}
+
+variable "opensearch_volume_size" {
+  description = "Taille du volume EBS OpenSearch (en GiB)"
+  type        = number
+  default     = 10
+}
+
+variable "opensearch_master_user" {
+  description = "Nom d'utilisateur master OpenSearch (internal user database)"
+  type        = string
+  default     = "saas-search-admin"
+}

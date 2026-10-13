@@ -66,3 +66,36 @@ resource "aws_ecr_lifecycle_policy" "web" {
     ]
   })
 }
+
+resource "aws_ecr_repository" "search" {
+  name                 = "${var.project_name}-search"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = local.tags
+}
+
+resource "aws_ecr_lifecycle_policy" "search" {
+  repository = aws_ecr_repository.search.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Conserver les ${var.ecr_image_retention_count} dernières images"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = var.ecr_image_retention_count
+        }
+        action = {
+          type = "expire"
+        }
+      }
+    ]
+  })
+}

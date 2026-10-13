@@ -54,6 +54,22 @@ output "ecr_repository_api_url" {
 }
 
 output "ecr_repository_web_url" {
-  description = "URL du repository ECR du Web"
+  description = "URL du repository ECR pour l'image Web"
   value       = aws_ecr_repository.web.repository_url
+}
+
+output "search_endpoint" {
+  description = "Endpoint HTTPS du domaine OpenSearch (service search)"
+  value       = aws_opensearch_domain.search.endpoint
+}
+
+output "ecr_repository_search_url" {
+  description = "URL du repository ECR pour l'image search"
+  value       = aws_ecr_repository.search.repository_url
+}
+
+output "search_master_password" {
+  description = "Mot de passe master OpenSearch (à synchroniser dans AWS Secrets Manager)"
+  value       = random_password.opensearch_master.result
+  sensitive   = true
 }
