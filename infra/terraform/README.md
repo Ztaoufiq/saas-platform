@@ -9,13 +9,14 @@ Ce dossier déclare l'infrastructure AWS de production de la plateforme :
 | `main.tf`          | Provider AWS + tags communs.                                   |
 | `variables.tf`     | Variables (region, environment, tailles d'instances, etc.).    |
 | `vpc.tf`           | VPC, 2 AZ, sous-réseaux public/privé, IGW, NAT, routage.       |
-| `security-groups.tf` | SGs EKS, bases de données (jamais 0.0.0.0/0), bastion optionnel. |
+| `security-groups.tf` | SGs EKS, bases de données, OpenSearch (jamais 0.0.0.0/0).      |
 | `rds.tf`           | Instance RDS PostgreSQL 16 (privée).                           |
 | `documentdb.tf`    | Cluster DocumentDB (moteur mongodb).                           |
 | `elasticache.tf`   | Cluster ElastiCache Redis 7.                                   |
 | `s3.tf`            | Bucket assets privé + bucket/table du backend tfstate.         |
 | `eks.tf`           | Cluster EKS, addons, IAM, node group privé, OIDC.              |
-| `ecr.tf`           | Repositories ECR (api, web) + rétention des images.            |
+| `opensearch.tf`    | Domaine OpenSearch privé (VPC) pour le service search.         |
+| `ecr.tf`           | Repositories ECR (api, web, search) + rétention des images.    |
 | `outputs.tf`       | Outputs utiles (endpoints, noms de buckets, URLs ECR).         |
 
 ## Prérequis
@@ -87,3 +88,15 @@ Voir `variables.tf`. En particulier :
 2. Mettre les endpoints dans les valeurs Helm (`infra/helm/`).
 3. Stocker les secrets dans AWS Secrets Manager.
 4. Déployer avec Helm (voir `infra/helm/README.md`).
+
+## Rôle PostgreSQL read-only `search_reader`
+
+Le service `apps/search` accède à PostgreSQL en lecture seule via le rôle `search_reader`. Ce rôle est **créé par la migration API** `1700000000007-CreateSearchReaderRole` (présente dans `apps/api/src/migrations/`).
+
+Prérequis :
+- Le compte master RDS (`var.db_username`) doit disposer des droits `CREATEROLE` (accordé par le superuser RDS). C'est requis pour que la migration puisse créer le rôle `search_reader`.
+- Le mot de passe du rôle `search_reader` doit être fourni via la variable d'environnement `SEARCH_READER_PASSWORD` (stockée dans AWS Secrets Manager / SecretProviderClass côté Helm), **jamais en clair** dans le code ou dans Terraform.
+
+**Choix important** : aucun provider PostgreSQL n'est configuré dans Terraform. Le RDS étant privé et non joignable depuis le runner CI/Terraform, la création du rôle `search_reader` est volontairement portée par les migrations TypeORM de l'API. Cela évite tout accès réseau depuis le runner vers la base privée et s'aligne sur le pattern existant (migrations versionnées).
+
+Les outputs principaux liés au search : `search_endpoint` (endpoint HTTPS OpenSearch) et `ecr_repository_search_url` (repository ECR de l'image search). Le mot de passe master OpenSearch (`search_master_password`) est généré via `random_password` (state chiffré S3). Il doit être poussé dans AWS Secrets Manager sous la clé `ELASTICSEARCH_PASS` (avec `ELASTICSEARCH_USER = var.opensearch_master_user`) pour être consommé par le Secret CSI `search-secrets`.

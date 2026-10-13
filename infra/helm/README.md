@@ -5,6 +5,7 @@ Deux charts applicatifs déployés sur EKS :
 | Chart | Description                                        |
 | ----- | -------------------------------------------------- |
 | `api` | API NestJS (port 3001), ConfigMap + Secret env, CSI |
+| `search` | Service search (search-api HTTP port 3003 + search-worker BullMQ), ConfigMap + Secret env, CSI |
 | `web` | Frontend Next.js (port 3000), ConfigMap            |
 
 ## Prérequis
@@ -28,7 +29,17 @@ helm install web ./infra/helm/web \
   --namespace saas \
   --set image.tag=<sha-commit> \
   --set image.repository=<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/saas-monorepo-web
+
+helm install search ./infra/helm/search \
+  --namespace saas \
+  --set image.tag=<sha-commit> \
+  --set image.repository=<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/saas-monorepo-search \
+  --set env.configMap.ELASTICSEARCH_URL=https://<opensearch-endpoint> \
+  --set env.configMap.REDIS_HOST=<redis-endpoint> \
+  --set env.configMap.POSTGRES_RO_HOST=<rds-endpoint>
 ```
+
+**Secrets CSI (search)** : le chart `search` attend un Secret Kubernetes nommé par `env.secretRefName` (défaut `search-secrets`) contenant `ELASTICSEARCH_USER`, `ELASTICSEARCH_PASS`, `POSTGRES_RO_PASSWORD`, `JWT_SECRET`, `MONGO_URI`. Lorsque `secretsStore.enabled=true`, la `SecretProviderClass` est rendue depuis AWS Secrets Manager (`secretsStore.awsSecretsManager.secretArn` / `region`) ; aucun secret n'apparaît en clair dans les valeurs Helm.
 
 Ou via un fichier de valeurs par environnement (`--values infra/helm/api/values.prod.yaml`).
 
