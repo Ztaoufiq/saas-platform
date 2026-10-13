@@ -1,0 +1,115 @@
+# Default values for search chart
+image:
+  repository: "<ACCOUNT>.dkr.ecr.<REGION>.amazonaws.com/saas-monorepo-search"
+  pullPolicy: IfNotPresent
+  tag: latest
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+api:
+  replicaCount: 2
+
+worker:
+  replicaCount: 1
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext: {}
+
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 3003
+  targetPort: http
+
+env:
+  configMap:
+    NODE_ENV: "production"
+    PORT: "3003"
+    API_PREFIX: "api"
+    API_VERSION: "v1"
+    ELASTICSEARCH_URL: "https://<opensearch-endpoint>"
+    ELASTICSEARCH_INDEX: "search_documents"
+    REDIS_HOST: "<redis-endpoint>"
+    REDIS_PORT: "6379"
+    POSTGRES_RO_HOST: "<rds-endpoint>"
+    POSTGRES_RO_PORT: "5432"
+    POSTGRES_RO_USER: "search_reader"
+    POSTGRES_RO_DB: "saas"
+    SEARCH_DEDUP_TTL_SECONDS: "604800"
+    SEARCH_REINDEX_INTERVAL_MS: "300000"
+    SEARCH_REINDEX_BATCH_SIZE: "50"
+    LOG_LEVEL: "info"
+    LOG_FORMAT: "json"
+    THROTTLE_ENABLED: "true"
+    THROTTLE_TTL_SECONDS: "60"
+    THROTTLE_LIMIT: "100"
+    CORS_ORIGINS: "https://app.example.com"
+    TRUST_PROXY: "1"
+  secretRefName: "search-secrets"
+
+secretsStore:
+  enabled: false
+  providerClass: "aws"
+  awsSecretsManager:
+    secretArn: "<SEARCH_SECRETS_ARN>"
+    region: "<AWS_REGION>"
+  secretKeys:
+    - ELASTICSEARCH_USER
+    - ELASTICSEARCH_PASS
+    - POSTGRES_RO_PASSWORD
+    - JWT_SECRET
+    - MONGO_URI
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: search.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    memory: "256Mi"
+    cpu: "100m"
+  limits:
+    memory: "512Mi"
+    cpu: "500m"
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+probes:
+  path: "/api/v1/metrics"
+  liveness:
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
