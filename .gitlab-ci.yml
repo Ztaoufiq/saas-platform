@@ -17,6 +17,7 @@
 #   - ECR_REGISTRY            ex. 123456789012.dkr.ecr.eu-west-1.amazonaws.com
 #   - ECR_REPOSITORY_API      ex. saas-monorepo-api
 #   - ECR_REPOSITORY_WEB      ex. saas-monorepo-web
+#   - ECR_REPOSITORY_SEARCH   ex. saas-monorepo-search
 #   - WEB_API_URL             URL publique de l'API injectée en NEXT_PUBLIC_API_URL au build web
 #   - AWS_ACCESS_KEY_ID       IAM user dédié au push ECR
 #   - AWS_SECRET_ACCESS_KEY
@@ -124,11 +125,15 @@ docker:
     - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
     - docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA" -f docker/api/Dockerfile .
     - docker build --build-arg NEXT_PUBLIC_API_URL="$WEB_API_URL" -t "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA" -f docker/web/Dockerfile .
+    - docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:$CI_COMMIT_SHORT_SHA" -f docker/search/Dockerfile .
     - docker tag "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA" "$ECR_REGISTRY/$ECR_REPOSITORY_API:latest"
     - docker tag "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA" "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:latest"
+    - docker tag "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:$CI_COMMIT_SHORT_SHA" "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:latest"
     - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA"
     - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:$CI_COMMIT_SHORT_SHA"
     - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_API:latest"
     - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:latest"
+    - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:latest"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
