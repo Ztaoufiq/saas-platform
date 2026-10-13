@@ -28,7 +28,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel (2026-10-12)
+## État actuel (2026-10-13)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
@@ -106,8 +106,19 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   échange one-time OAuth2.
 - **Elasticsearch** (service search) : moteur d'index/recherche ; local
   `elasticsearch:8` single-node via `docker-compose` (port 9200 loopback, démarré
-  explicitement), prod OpenSearch AWS en VPC privé (Terraform, SRCH-10). Le
-  service HTTP search écoute sur le port **3003** (Grafana occupe 3002).
+  explicitement) ; **prod OpenSearch AWS** en VPC privé via Terraform
+  (`infra/terraform/opensearch.tf` : `aws_opensearch_domain` sous-réseaux privés
+  + SG EKS-only, chiffrement au repos, node-to-node, `domain_endpoint_options`
+  HTTPS/TLS-1.2, **FGAC activé** — master user via `random_password` ; politique
+  d'accès bornée `aws:SourceVpc`). Le service HTTP search écoute sur le port
+  **3003** (Grafana occupe 3002).
+- **Déploiement search** : chart Helm `infra/helm/search/` (calqué sur `api`) —
+  2 Deployments `search-api` (HTTP 3003, probes `/api/v1/metrics`) et
+  `search-worker` (aucun HTTP), Service (`component: api`), HPA, ingress
+  optionnel, Secrets Store CSI (`search-secrets`) ; image
+  `saas-monorepo-search` (Dockerfile `docker/search/`, image commune — worker
+  via `command`) construite par le stage CI `docker` (`.gitlab-ci.yml`,
+  `ECR_REPOSITORY_SEARCH`).
 - **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
   config SMTP optionnelle (`SMTP_HOST`).
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
