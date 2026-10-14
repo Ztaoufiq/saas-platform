@@ -8,8 +8,7 @@ describe('ToggleWorkflowStatusUseCase', () => {
   const repo: WorkflowRepository = {
     findById: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    toggleActive: jest.fn(),
+    save: jest.fn(),
     findActiveByEventType: jest.fn(),
   };
   const auditGateway: AuditGateway = { emit: jest.fn() };
@@ -18,6 +17,7 @@ describe('ToggleWorkflowStatusUseCase', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (repo.save as jest.Mock).mockImplementation(async (workflow: Workflow) => workflow);
   });
 
   it('toggles the workflow active status and emits audit', async () => {
@@ -30,17 +30,7 @@ describe('ToggleWorkflowStatusUseCase', () => {
       eventType: 'user.registered',
       isActive: true,
     });
-    const toggled = Workflow.create({
-      id: 'wf-1',
-      tenantId: 'tenant-a',
-      name: 'Audit notifications',
-      n8nWorkflowId: 'wf_abc123',
-      webhookUrl: 'https://n8n.example.com/webhook/abc123',
-      eventType: 'user.registered',
-      isActive: false,
-    });
     (repo.findById as jest.Mock).mockResolvedValue(existing);
-    (repo.toggleActive as jest.Mock).mockResolvedValue(toggled);
 
     const result = await useCase.execute({
       tenantId: 'tenant-a',
@@ -49,10 +39,14 @@ describe('ToggleWorkflowStatusUseCase', () => {
     });
 
     expect(result.isActive).toBe(false);
-    expect(repo.toggleActive).toHaveBeenCalledWith({
+    expect(repo.findById).toHaveBeenCalledTimes(1);
+    expect(repo.findById).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       id: 'wf-1',
     });
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    const savedEntity = (repo.save as jest.Mock).mock.calls[0][0] as Workflow;
+    expect(savedEntity.isActive).toBe(false);
     expect(auditGateway.emit).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       actorId: 'user-a',
@@ -72,7 +66,24 @@ describe('ToggleWorkflowStatusUseCase', () => {
         workflowId: 'nonexistent',
       }),
     ).rejects.toBeInstanceOf(N8nWorkflowNotFoundError);
-    expect(repo.toggleActive).not.toHaveBeenCalled();
+    expect(repo.findById).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      id: 'nonexistent',
+    });
+    expect(repo.save).not.toHaveBeenCalled();
     expect(auditGateway.emit).not.toHaveBeenCalled();
+  });
+
+  it('does not call save if workflow is not found (404 before mutation)', async () => {
+    (repo.findById as jest.Mock).mockResolvedValue(null);
+
+    await expect(
+      useCase.execute({
+        tenantId: 'tenant-a',
+        actorId: 'user-a',
+        workflowId: 'wf-x',
+      }),
+    ).rejects.toThrow(N8nWorkflowNotFoundError);
+    expect(repo.save).not.toHaveBeenCalled();
   });
 });

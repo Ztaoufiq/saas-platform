@@ -10,8 +10,7 @@ describe('N8nWorkflowProcessor', () => {
   const workflowRepository: WorkflowRepository = {
     findById: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    toggleActive: jest.fn(),
+    save: jest.fn(),
     findActiveByEventType: jest.fn(),
   };
   const n8nGateway: N8nGateway = {

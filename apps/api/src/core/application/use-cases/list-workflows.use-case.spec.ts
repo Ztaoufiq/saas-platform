@@ -6,8 +6,7 @@ describe('ListWorkflowsUseCase', () => {
   const repo: WorkflowRepository = {
     findById: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    toggleActive: jest.fn(),
+    save: jest.fn(),
     findActiveByEventType: jest.fn(),
   };
 

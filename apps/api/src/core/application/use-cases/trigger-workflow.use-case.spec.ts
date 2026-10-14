@@ -9,8 +9,7 @@ describe('TriggerWorkflowUseCase', () => {
   const repo: WorkflowRepository = {
     findById: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    toggleActive: jest.fn(),
+    save: jest.fn(),
     findActiveByEventType: jest.fn(),
   };
   const n8nGateway: N8nGateway = { triggerWorkflow: jest.fn() };
@@ -136,5 +135,71 @@ describe('TriggerWorkflowUseCase', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(n8nGateway.triggerWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('throws ForbiddenError before any network call when workflow is inactive', async () => {
+    const workflow = Workflow.create({
+      id: 'wf-1',
+      tenantId: 'tenant-a',
+      name: 'Inactive',
+      n8nWorkflowId: 'wf_1',
+      webhookUrl: 'https://n8n.example.com/webhook/1',
+      eventType: 'user.registered',
+      isActive: false,
+    });
+    (repo.findById as jest.Mock).mockResolvedValue(workflow);
+
+    await expect(
+      useCase.execute({
+        tenantId: 'tenant-a',
+        workflowId: 'wf-1',
+        payload: {},
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(n8nGateway.triggerWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('throws ForbiddenError before network call for unsafe URL even if active', async () => {
+    const workflow = Workflow.create({
+      id: 'wf-1',
+      tenantId: 'tenant-a',
+      name: 'Unsafe',
+      n8nWorkflowId: 'wf_1',
+      webhookUrl: 'http://192.168.0.1/webhook',
+      eventType: 'user.registered',
+      isActive: true,
+    });
+    (repo.findById as jest.Mock).mockResolvedValue(workflow);
+
+    await expect(
+      useCase.execute({
+        tenantId: 'tenant-a',
+        workflowId: 'wf-1',
+        payload: {},
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    expect(n8nGateway.triggerWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('triggers only for active workflow loaded scoped by tenantId', async () => {
+    const workflow = Workflow.create({
+      id: 'wf-1',
+      tenantId: 'tenant-a',
+      name: 'W',
+      n8nWorkflowId: 'wf_1',
+      webhookUrl: 'https://n8n.example.com/webhook/1',
+      eventType: 'user.registered',
+      isActive: true,
+    });
+    (repo.findById as jest.Mock).mockResolvedValue(workflow);
+    (n8nGateway.triggerWorkflow as jest.Mock).mockResolvedValue({ success: true });
+
+    await useCase.execute({
+      tenantId: 'tenant-a',
+      workflowId: 'wf-1',
+      payload: { foo: 'bar' },
+    });
+
+    expect(repo.findById).toHaveBeenCalledWith({ tenantId: 'tenant-a', id: 'wf-1' });
   });
 });
