@@ -24,9 +24,7 @@ export class TriggerWorkflowUseCase {
       throw new N8nWorkflowNotFoundError(input.workflowId);
     }
 
-    if (!workflow.isActive) {
-      throw new ForbiddenError('N8N_WORKFLOW', 'Workflow is inactive');
-    }
+    workflow.assertTriggerable();
 
     // Defense in depth: re-check the stored URL before any outbound call
     // (SSRF guard, in case the value was tampered with in the database).

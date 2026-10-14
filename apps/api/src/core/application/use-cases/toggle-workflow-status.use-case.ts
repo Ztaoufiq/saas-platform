@@ -14,28 +14,26 @@ export class ToggleWorkflowStatusUseCase {
     actorId: string;
     workflowId: string;
   }): Promise<Workflow> {
-    const existing = await this.workflowRepository.findById({
+    const workflow = await this.workflowRepository.findById({
       tenantId: input.tenantId,
       id: input.workflowId,
     });
 
-    if (!existing) {
+    if (!workflow) {
       throw new N8nWorkflowNotFoundError(input.workflowId);
     }
 
-    const workflow = await this.workflowRepository.toggleActive({
-      tenantId: input.tenantId,
-      id: input.workflowId,
-    });
+    workflow.toggle();
+    const saved = await this.workflowRepository.save(workflow);
 
     await this.auditGateway.emit({
       tenantId: input.tenantId,
       actorId: input.actorId,
       action: 'UPDATE',
       resource: 'n8n_workflow',
-      payload: { workflowId: workflow.id, isActive: workflow.isActive },
+      payload: { workflowId: saved.id, isActive: saved.isActive },
     });
 
-    return workflow;
+    return saved;
   }
 }

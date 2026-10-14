@@ -16,22 +16,23 @@ export class CreateWorkflowUseCase {
     webhookUrl: string;
     eventType: string;
   }): Promise<Workflow> {
-    const workflow = await this.workflowRepository.create({
+    const workflow = Workflow.create({
       tenantId: input.tenantId,
       name: input.name,
       n8nWorkflowId: input.n8nWorkflowId,
       webhookUrl: input.webhookUrl,
       eventType: input.eventType,
     });
+    const saved = await this.workflowRepository.save(workflow);
 
     await this.auditGateway.emit({
       tenantId: input.tenantId,
       actorId: input.actorId,
       action: 'CREATE',
       resource: 'n8n_workflow',
-      payload: { workflowId: workflow.id },
+      payload: { workflowId: saved.id },
     });
 
-    return workflow;
+    return saved;
   }
 }
