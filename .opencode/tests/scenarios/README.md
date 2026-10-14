@@ -32,3 +32,4 @@ Chaque scénario suit le format :
 | `TenantGuard` **fail-closed** sans `request.user` (anti fail-open) | `tenant-guard-fail-closed.md` | API (unit + e2e) |
 | Validation du **format uuid v4** du header `x-tenant-id` (anti header malformé) | `tenant-header-format-validation.md` | API (unit + e2e) |
 | Login OAuth2 : **API inaccessible** → message d'erreur clair (anti attente infinie) | `oauth-login-api-unreachable.md` | Web (Vitest, composant client) |
+| Rich Domain Model (socle `AggregateRoot` + entité `Workflow`) | `rich-domain-model.md` | API (unit) |
