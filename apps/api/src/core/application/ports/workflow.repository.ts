@@ -6,19 +6,6 @@ export interface FindWorkflowParams {
   id: string;
 }
 
-export interface CreateWorkflowParams {
-  tenantId: string;
-  name: string;
-  n8nWorkflowId: string;
-  webhookUrl: string;
-  eventType: string;
-}
-
-export interface ToggleWorkflowParams {
-  tenantId: string;
-  id: string;
-}
-
 export interface FindActiveByEventTypeParams {
   tenantId: string;
   eventType: string;
@@ -27,8 +14,14 @@ export interface FindActiveByEventTypeParams {
 export interface WorkflowRepository {
   findById(params: FindWorkflowParams): Promise<Workflow | null>;
   list(params: CursorParams): Promise<CursorPage<Workflow>>;
-  create(params: CreateWorkflowParams): Promise<Workflow>;
-  toggleActive(params: ToggleWorkflowParams): Promise<Workflow>;
+  /**
+   * Persists a workflow: an insert when `version` is 0, otherwise an
+   * optimistic-locked update scoped to `{ id, tenantId, version }` that
+   * increments `version`. Returns the reloaded entity. Implementations MUST
+   * scope every write to `workflow.tenantId`; an update that matches zero rows
+   * is reported as a conflict (fail closed, no existence leak).
+   */
+  save(workflow: Workflow): Promise<Workflow>;
   findActiveByEventType(params: FindActiveByEventTypeParams): Promise<Workflow[]>;
 }
 
