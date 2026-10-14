@@ -1,13 +1,11 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
+import { ConflictError } from '../../../core/errors/domain-error';
 import { N8nWorkflowNotFoundError } from '../../../core/errors/n8n-workflow-not-found.error';
 import type {
-  CreateWorkflowParams,
   FindActiveByEventTypeParams,
   FindWorkflowParams,
-  ToggleWorkflowParams,
   WorkflowRepository,
 } from '../../../core/application/ports/workflow.repository';
 import type {
@@ -84,48 +82,59 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
     }
   }
 
-  async create(params: CreateWorkflowParams): Promise<Workflow> {
+  async save(workflow: Workflow): Promise<Workflow> {
     try {
       const manager = this.manager();
-      const row = await manager.save(
-        manager.create({
-          id: randomUUID(),
-          tenantId: params.tenantId,
-          name: params.name,
-          n8nWorkflowId: params.n8nWorkflowId,
-          webhookUrl: params.webhookUrl,
-          eventType: params.eventType,
-          isActive: true,
-        }),
-      );
-      return this.toDomain(row);
-    } catch (error) {
-      throw error instanceof Error ? error : new Error(String(error));
-    }
-  }
 
-  async toggleActive(params: ToggleWorkflowParams): Promise<Workflow> {
-    try {
-      const manager = this.manager();
-      const existing = await manager.findOne({
-        where: { id: params.id, tenantId: params.tenantId },
-      });
-      if (!existing) {
-        throw new N8nWorkflowNotFoundError(params.id);
+      if (workflow.version === 0) {
+        await manager.insert({
+          id: workflow.id,
+          tenantId: workflow.tenantId,
+          name: workflow.name,
+          n8nWorkflowId: workflow.n8nWorkflowId,
+          webhookUrl: workflow.webhookUrl,
+          eventType: workflow.eventType,
+          isActive: workflow.isActive,
+          version: 1,
+          createdAt: workflow.createdAt,
+          updatedAt: workflow.updatedAt,
+        });
+      } else {
+        const result = await manager.update(
+          {
+            id: workflow.id,
+            tenantId: workflow.tenantId,
+            version: workflow.version,
+          },
+          {
+            name: workflow.name,
+            n8nWorkflowId: workflow.n8nWorkflowId,
+            webhookUrl: workflow.webhookUrl,
+            eventType: workflow.eventType,
+            isActive: workflow.isActive,
+            version: workflow.version + 1,
+            updatedAt: workflow.updatedAt,
+          },
+        );
+
+        // `affected === 0` means the (id, tenantId, version) tuple did not
+        // match: an optimistic-lock conflict, or a row that is not visible in
+        // this tenant. We fail closed with a conflict and never leak existence.
+        if (result.affected === 0) {
+          throw new ConflictError(
+            'WORKFLOW',
+            'modification concurrente détectée',
+          );
+        }
       }
 
-      await manager.update(
-        { id: params.id, tenantId: params.tenantId },
-        { isActive: !existing.isActive },
-      );
-
-      const updated = await manager.findOne({
-        where: { id: params.id, tenantId: params.tenantId },
+      const saved = await manager.findOne({
+        where: { id: workflow.id, tenantId: workflow.tenantId },
       });
-      if (!updated) {
-        throw new N8nWorkflowNotFoundError(params.id);
+      if (!saved) {
+        throw new N8nWorkflowNotFoundError(workflow.id);
       }
-      return this.toDomain(updated);
+      return this.toDomain(saved);
     } catch (error) {
       throw this.mapReadError(error);
     }
@@ -169,6 +178,7 @@ export class TypeOrmWorkflowRepository implements WorkflowRepository {
       isActive: row.isActive,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      version: row.version,
     });
   }
 }
