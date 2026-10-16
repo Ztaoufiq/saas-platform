@@ -6,6 +6,10 @@ import {
   OutboxEntry,
   OutboxStatus,
 } from '../../../core/domain/outbox-entry.entity';
+import {
+  ConflictError,
+  NotFoundError,
+} from '../../../core/errors/domain-error';
 import { OutboxEntity } from './outbox.entity';
 import { TransactionContextStorage } from './transaction-context';
 
@@ -23,12 +27,65 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
     return active ? active.getRepository(OutboxEntity) : this.repo;
   }
 
-  async save(entries: OutboxEntry[]): Promise<void> {
-    if (entries.length === 0) {
+  async save(entry: OutboxEntry): Promise<OutboxEntry>;
+  async save(entries: OutboxEntry[]): Promise<void>;
+  async save(
+    input: OutboxEntry | OutboxEntry[],
+  ): Promise<OutboxEntry | void> {
+    if (Array.isArray(input)) {
+      if (input.length === 0) {
+        return;
+      }
+      await this.manager().save(input.map((entry) => this.toEntity(entry)));
       return;
     }
+    return this.persist(input);
+  }
+
+  /**
+   * Optimistic-locked write: a new aggregate (version 0) is inserted as
+   * version 1, an existing one is updated only when the `{id, tenantId,
+   * version}` tuple still matches, bumping the version. `affected === 0` means
+   * a concurrent writer won the race (or the row belongs to another tenant):
+   * we fail closed with a conflict and never leak existence.
+   */
+  private async persist(entry: OutboxEntry): Promise<OutboxEntry> {
     const manager = this.manager();
-    await manager.save(entries.map((entry) => this.toEntity(entry)));
+
+    if (entry.version === 0) {
+      await manager.save(this.toEntity(entry));
+    } else {
+      const result = await manager.update(
+        {
+          id: entry.id,
+          tenantId: entry.tenantId,
+          version: entry.version,
+        },
+        {
+          status: entry.status,
+          attempts: entry.attempts,
+          lastError: entry.lastError,
+          processedAt: entry.processedAt,
+          updatedAt: entry.updatedAt,
+          version: entry.version + 1,
+        },
+      );
+
+      if (result.affected === 0) {
+        throw new ConflictError(
+          'OUTBOX',
+          'modification concurrente détectée',
+        );
+      }
+    }
+
+    const saved = await manager.findOne({
+      where: { id: entry.id, tenantId: entry.tenantId },
+    });
+    if (!saved) {
+      throw new NotFoundError('OUTBOX', entry.id);
+    }
+    return this.toDomain(saved);
   }
 
   /**
@@ -49,7 +106,7 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
    * re-claim a PENDING entry while its processing/fan-out is in flight because
    * the lock is released at the end of the SELECT. At-least-once is preserved;
    * exact-once is not guaranteed. Only entries with `attempts < maxAttempts`
-   * are picked; dead-lettered (FAILED) entries are excluded.
+   * are picked; dead-lettered entries are excluded.
    */
   async findPending(limit: number, maxAttempts: number): Promise<OutboxEntry[]> {
     const manager = this.manager();
@@ -69,14 +126,14 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
   }
 
   async markProcessed(id: string, tenantId: string): Promise<void> {
-    await this.manager().update(
-      { id, tenantId },
-      {
-        status: OutboxStatus.Processed,
-        processedAt: new Date(),
-        lastError: null,
-      },
-    );
+    const manager = this.manager();
+    const existing = await manager.findOne({ where: { id, tenantId } });
+    if (!existing) {
+      return;
+    }
+    const entry = this.toDomain(existing);
+    entry.markProcessed();
+    await this.persist(entry);
   }
 
   async markRetry(
@@ -87,18 +144,12 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
   ): Promise<void> {
     const manager = this.manager();
     const existing = await manager.findOne({ where: { id, tenantId } });
-    const attempts = existing ? existing.attempts + 1 : 1;
-    const deadLettered = attempts >= maxAttempts;
-
-    await manager.update(
-      { id, tenantId },
-      {
-        status: deadLettered ? OutboxStatus.Failed : OutboxStatus.Pending,
-        attempts,
-        lastError: error,
-        processedAt: null,
-      },
-    );
+    if (!existing) {
+      return;
+    }
+    const entry = this.toDomain(existing);
+    entry.recordFailure(error, maxAttempts);
+    await this.persist(entry);
   }
 
   private toDomain(row: OutboxEntity): OutboxEntry {
@@ -113,6 +164,8 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
       lastError: row.lastError,
       processedAt: row.processedAt,
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      version: row.version,
       correlationId: row.correlationId,
     });
   }
@@ -130,6 +183,10 @@ export class TypeOrmOutboxRepository implements OutboxRepository {
     entity.processedAt = entry.processedAt;
     entity.correlationId = entry.correlationId;
     entity.createdAt = entry.createdAt;
+    entity.updatedAt = entry.updatedAt;
+    // New aggregates are always inserted at version 1; the caller keeps its
+    // in-memory version untouched.
+    entity.version = entry.version === 0 ? 1 : entry.version;
     return entity;
   }
 }

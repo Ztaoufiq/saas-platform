@@ -47,4 +47,13 @@ export class OutboxEntity {
 
   @CreateDateColumn()
   createdAt: Date;
+
+  @Column({
+    type: 'timestamptz',
+    default: () => 'CURRENT_TIMESTAMP',
+  })
+  updatedAt: Date;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
 }

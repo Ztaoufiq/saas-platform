@@ -44,7 +44,7 @@ interface OutboxTickData {
  * Retry strategy: if delivery fails (no queue accepted the job), the entry is
  * kept/re-marked PENDING with `attempts + 1` via `markRetry`, so it is replayed
  * on a future tick. Once `attempts >= maxAttempts` the entry is dead-lettered
- * to FAILED and excluded from `findPending`. This guarantees at-least-once
+ * to DEAD_LETTER and excluded from `findPending`. This guarantees at-least-once
  * delivery — an event is never dropped just because Redis was momentarily down.
  *
  * Multi-instance safety (option A): `TypeOrmOutboxRepository.findPending` uses

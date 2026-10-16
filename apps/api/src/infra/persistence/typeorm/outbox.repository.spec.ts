@@ -1,18 +1,42 @@
 import { EntityManager, Repository } from 'typeorm';
-import { OutboxEntry, OutboxStatus } from '../../../core/domain/outbox-entry.entity';
+import {
+  ConflictError,
+  NotFoundError,
+} from '../../../core/errors/domain-error';
+import {
+  OutboxEntry,
+  OutboxStatus,
+} from '../../../core/domain/outbox-entry.entity';
 import { TypeOrmOutboxRepository } from './outbox.repository';
 import { OutboxEntity } from './outbox.entity';
 import { TransactionContextStorage } from './transaction-context';
+
+const baseRow = (overrides: Partial<OutboxEntity> = {}): OutboxEntity =>
+  ({
+    id: 'entry-1',
+    tenantId: 'tenant-1',
+    type: 'user.registered',
+    payload: { userId: 'user-1' },
+    occurredAt: new Date('2026-08-26T10:00:00.000Z'),
+    status: OutboxStatus.Pending,
+    attempts: 0,
+    lastError: null,
+    processedAt: null,
+    correlationId: null,
+    createdAt: new Date('2026-08-26T10:00:00.000Z'),
+    updatedAt: new Date('2026-08-26T10:00:00.000Z'),
+    version: 1,
+    ...overrides,
+  }) as OutboxEntity;
 
 describe('TypeOrmOutboxRepository', () => {
   let repo: TypeOrmOutboxRepository;
   const context = new TransactionContextStorage();
 
   const save = jest.fn();
-  const find = jest.fn();
-  const createQueryBuilder = jest.fn();
   const update = jest.fn();
   const findOne = jest.fn();
+  const createQueryBuilder = jest.fn();
 
   const txManager = { createQueryBuilder } as {
     createQueryBuilder: typeof createQueryBuilder;
@@ -23,10 +47,9 @@ describe('TypeOrmOutboxRepository', () => {
 
   const typeormRepo = {
     save,
-    find,
-    createQueryBuilder,
     update,
     findOne,
+    createQueryBuilder,
     manager: { transaction },
   } as unknown as Repository<OutboxEntity>;
 
@@ -52,8 +75,8 @@ describe('TypeOrmOutboxRepository', () => {
     correlationId: 'corr-roundtrip',
   });
 
-  describe('save', () => {
-    it('persists the entries via the TypeORM repository', async () => {
+  describe('save (bulk, publisher path)', () => {
+    it('persists new entries with version 1', async () => {
       save.mockResolvedValue([{}]);
       await repo.save([entry]);
       expect(save).toHaveBeenCalledTimes(1);
@@ -64,6 +87,7 @@ describe('TypeOrmOutboxRepository', () => {
       expect(saved[0]?.payload).toEqual({ userId: 'user-1' });
       expect(saved[0]?.status).toBe(OutboxStatus.Pending);
       expect(saved[0]?.correlationId).toBeNull();
+      expect(saved[0]?.version).toBe(1);
     });
 
     it('maps the correlationId to the persisted entity (round-trip save)', async () => {
@@ -81,16 +105,88 @@ describe('TypeOrmOutboxRepository', () => {
     it('uses the ambient transaction manager when a transaction is active', async () => {
       const txSave = jest.fn().mockResolvedValue([{}]);
       const txRepo = { save: txSave } as unknown as Repository<OutboxEntity>;
-      const txManager = {
+      const ambient = {
         getRepository: jest.fn().mockReturnValue(txRepo),
       } as unknown as EntityManager;
 
-      const result = await context.runWithManager(txManager, () =>
+      const result = await context.runWithManager(ambient, () =>
         repo.save([entry]),
       );
       expect(result).toBeUndefined();
       expect(txSave).toHaveBeenCalledTimes(1);
       expect(save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('save (single entity, optimistic lock)', () => {
+    it('inserts a version 0 aggregate as version 1 and returns the reloaded domain', async () => {
+      save.mockResolvedValue([{}]);
+      findOne.mockResolvedValue(baseRow({ version: 1 }));
+
+      const result = await repo.save(entry);
+
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'entry-1', version: 1 }),
+      );
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: 'entry-1', tenantId: 'tenant-1' },
+      });
+      expect(result).toBeInstanceOf(OutboxEntry);
+      expect(result.version).toBe(1);
+    });
+
+    it('updates with a tenant + version scoped criteria and bumps the version', async () => {
+      const existing = OutboxEntry.create({
+        id: 'entry-1',
+        tenantId: 'tenant-1',
+        type: 'user.registered',
+        payload: {},
+        occurredAt: new Date(),
+        version: 2,
+      });
+      update.mockResolvedValue({ affected: 1 });
+      findOne.mockResolvedValue(baseRow({ version: 3 }));
+
+      const result = await repo.save(existing);
+
+      expect(update).toHaveBeenCalledWith(
+        { id: 'entry-1', tenantId: 'tenant-1', version: 2 },
+        expect.objectContaining({ version: 3 }),
+      );
+      expect(result.version).toBe(3);
+    });
+
+    it('fails closed with ConflictError when the optimistic lock does not match', async () => {
+      const existing = OutboxEntry.create({
+        id: 'entry-1',
+        tenantId: 'tenant-1',
+        type: 'user.registered',
+        payload: {},
+        occurredAt: new Date(),
+        version: 2,
+      });
+      update.mockResolvedValue({ affected: 0 });
+
+      await expect(repo.save(existing)).rejects.toBeInstanceOf(ConflictError);
+      await expect(repo.save(existing)).rejects.toMatchObject({
+        code: 'OUTBOX.CONFLICT',
+      });
+      expect(findOne).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundError when the reloaded row is missing', async () => {
+      const existing = OutboxEntry.create({
+        id: 'entry-1',
+        tenantId: 'tenant-1',
+        type: 'user.registered',
+        payload: {},
+        occurredAt: new Date(),
+        version: 2,
+      });
+      update.mockResolvedValue({ affected: 1 });
+      findOne.mockResolvedValue(null);
+
+      await expect(repo.save(existing)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 
@@ -104,21 +200,7 @@ describe('TypeOrmOutboxRepository', () => {
         take: jest.fn().mockReturnThis(),
         setLock: jest.fn().mockReturnThis(),
         setOnLocked: jest.fn().mockReturnThis(),
-        getMany: jest.fn().mockResolvedValue([
-          {
-            id: 'entry-1',
-            tenantId: 'tenant-1',
-            type: 'user.registered',
-            payload: {},
-            occurredAt: new Date(),
-            status: OutboxStatus.Pending,
-            attempts: 0,
-            lastError: null,
-            processedAt: null,
-            correlationId: 'corr-roundtrip',
-            createdAt: new Date(),
-          },
-        ]),
+        getMany: jest.fn().mockResolvedValue([baseRow()]),
       };
       createQueryBuilder.mockReturnValue(qb);
 
@@ -139,72 +221,80 @@ describe('TypeOrmOutboxRepository', () => {
       expect(transaction).toHaveBeenCalledTimes(1);
       expect(result).toHaveLength(1);
       expect(result[0]?.id).toBe('entry-1');
-      expect(result[0]?.correlationId).toBe('corr-roundtrip');
+      expect(result[0]?.version).toBe(1);
     });
   });
 
   describe('markProcessed', () => {
-    it('updates status to PROCESSED and clears lastError, filtered by tenantId', async () => {
-      update.mockResolvedValue(undefined);
+    it('loads the aggregate, marks it PROCESSED and persists via the version lock', async () => {
+      findOne.mockResolvedValue(baseRow({ version: 2 }));
+      update.mockResolvedValue({ affected: 1 });
+
       await repo.markProcessed('entry-1', 'tenant-1');
+
+      expect(findOne).toHaveBeenCalledWith({
+        where: { id: 'entry-1', tenantId: 'tenant-1' },
+      });
       expect(update).toHaveBeenCalledWith(
-        { id: 'entry-1', tenantId: 'tenant-1' },
-        {
+        { id: 'entry-1', tenantId: 'tenant-1', version: 2 },
+        expect.objectContaining({
           status: OutboxStatus.Processed,
-          processedAt: expect.any(Date),
           lastError: null,
-        },
+          processedAt: expect.any(Date),
+          version: 3,
+        }),
       );
+    });
+
+    it('is a no-op when the entry is not found', async () => {
+      findOne.mockResolvedValue(null);
+      await repo.markProcessed('entry-1', 'tenant-1');
+      expect(update).not.toHaveBeenCalled();
     });
   });
 
   describe('markRetry', () => {
     it('increments attempts and stays PENDING when attempts < maxAttempts', async () => {
-      findOne.mockResolvedValue({ attempts: 1 });
-      update.mockResolvedValue(undefined);
+      findOne.mockResolvedValue(baseRow({ attempts: 1, version: 2 }));
+      update.mockResolvedValue({ affected: 1 });
+
       await repo.markRetry('entry-1', 'tenant-1', 'boom', 5);
+
       expect(findOne).toHaveBeenCalledWith({
         where: { id: 'entry-1', tenantId: 'tenant-1' },
       });
       expect(update).toHaveBeenCalledWith(
-        { id: 'entry-1', tenantId: 'tenant-1' },
-        {
+        { id: 'entry-1', tenantId: 'tenant-1', version: 2 },
+        expect.objectContaining({
           status: OutboxStatus.Pending,
           attempts: 2,
           lastError: 'boom',
           processedAt: null,
-        },
+          version: 3,
+        }),
       );
     });
 
-    it('dead-letters to FAILED when attempts >= maxAttempts', async () => {
-      findOne.mockResolvedValue({ attempts: 4 });
-      update.mockResolvedValue(undefined);
+    it('dead-letters when attempts reach maxAttempts', async () => {
+      findOne.mockResolvedValue(baseRow({ attempts: 4, version: 2 }));
+      update.mockResolvedValue({ affected: 1 });
+
       await repo.markRetry('entry-1', 'tenant-1', 'boom', 5);
+
       expect(update).toHaveBeenCalledWith(
-        { id: 'entry-1', tenantId: 'tenant-1' },
-        {
-          status: OutboxStatus.Failed,
+        { id: 'entry-1', tenantId: 'tenant-1', version: 2 },
+        expect.objectContaining({
+          status: OutboxStatus.DeadLetter,
           attempts: 5,
           lastError: 'boom',
-          processedAt: null,
-        },
+        }),
       );
     });
 
-    it('starts at attempt 1 when the entry is not found', async () => {
+    it('is a no-op when the entry is not found', async () => {
       findOne.mockResolvedValue(null);
-      update.mockResolvedValue(undefined);
       await repo.markRetry('entry-1', 'tenant-1', 'boom', 5);
-      expect(update).toHaveBeenCalledWith(
-        { id: 'entry-1', tenantId: 'tenant-1' },
-        {
-          status: OutboxStatus.Pending,
-          attempts: 1,
-          lastError: 'boom',
-          processedAt: null,
-        },
-      );
+      expect(update).not.toHaveBeenCalled();
     });
   });
 });
