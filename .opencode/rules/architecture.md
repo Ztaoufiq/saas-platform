@@ -14,6 +14,17 @@ modules/             # composition root : controllers + injection Nest
 common/              # filtres, guards, decorators transverses
 ```
 
+## Rich Domain Model / DDD tactique
+
+À compter des étapes **RDM-3/RDM-7/RDM-10**, l'API migre progressivement vers un **Rich Domain Model** :
+
+- **`AggregateRoot`** (`core/domain/aggregate-root.ts`) — base framework-free pour les agrégats. `record(event: DomainEvent)` collecte les événements d'entité ; `pullDomainEvents()` les retourne et vide le buffer (le flush est effectué par la couche application dans `runInTransaction`).
+- **Entités riches** : les invariants et transitions d'état sont portés par l'entité (comportements explicites). `static create()` reste utilisé pour la réhydratation/création (sans émission d'événement) ; seules les méthodes de transition pertinentes émettent des événements via l'agrégat.
+- **Pattern `save(entity)`** : les mutations d'agrégat passent par `save(entity)` (upsert optimiste avec versionnement explicite). La logique métier est retirée des repositories au profit du domaine.
+- **Séparation claire** : le use case applique le flux *charger (tenant‑scoped) → muter via l'agrégat → `save` → flush outbox*. L'outbox reste transactionnel (`TransactionManager` + ALS).
+- **Isolation multi‑tenant** : tous les accès (lecture/écriture) sont filtrés par `tenantId`. Les écritures avec locking optimiste incluent `tenantId` dans les critères (fail‑closed).
+- **Frontière `core/`** : `AggregateRoot` et les entités riches restent **framework‑free** (aucune dépendance NestJS/TypeORM/Mongoose/BullMQ). |
+
 ### Règles impératives
 
 1. **Interdiction** : `core/` ne peut importer NestJS, TypeORM, Mongoose,

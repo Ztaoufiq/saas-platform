@@ -6,7 +6,10 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 
 - **Frontend** : Next.js (App Router, TypeScript) dans `apps/web`.
 - **Backend** : NestJS (TypeScript) dans `apps/api`, organisé en `core/` (domaine),
-  `infra/` (adaptateurs) et `modules/` (composition root NestJS).
+  `infra/` (adaptateurs) et `modules/` (composition root NestJS). Migration progressive
+  vers un **Rich Domain Model** (DDD tactique) : `AggregateRoot`, entités riches
+  avec comportements + invariants, pattern `save(entity)`, versionnement optimiste
+  tenant‑scoped (`Workflow`, `OutboxEntry`).
 - **Service de recherche** : workspace `apps/search` (NestJS) — indexeur
   Elasticsearch (prod : OpenSearch AWS), consomme la file BullMQ `search`
   (fan-out outbox best-effort) ; l'indexeur n'est jamais pointé par le trafic
