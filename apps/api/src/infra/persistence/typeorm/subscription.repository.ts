@@ -1,14 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
-import {
-  CreateSubscriptionParams,
+import { ConflictError } from '../../../core/errors/domain-error';
+import { SubscriptionNotFoundError } from '../../../core/errors/subscription-not-found.error';
+import type {
   FindSubscriptionByStripeIdParams,
   FindSubscriptionParams,
   ListSubscriptionsParams,
   SubscriptionRepository,
-  UpdateSubscriptionStatusParams,
 } from '../../../core/application/ports/subscription.repository';
 import {
   Subscription,
@@ -78,38 +77,59 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
     return rows.map((row) => this.toDomain(row));
   }
 
-  async create(params: CreateSubscriptionParams): Promise<Subscription> {
+  async save(subscription: Subscription): Promise<Subscription> {
     const manager = this.manager();
-    const row = await manager.save(
-      manager.create({
-        id: randomUUID(),
-        tenantId: params.tenantId,
-        planId: params.planId,
-        stripeCustomerId: params.stripeCustomerId,
-      }),
-    );
-    return this.toDomain(row);
-  }
 
-  async updateStatus(
-    params: UpdateSubscriptionStatusParams,
-  ): Promise<Subscription> {
-    const manager = this.manager();
-    await manager.update(
-      { id: params.id, tenantId: params.tenantId },
-      {
-        status: STATUS_TO_COLUMN[params.status],
-        currentPeriodStart: params.currentPeriodStart,
-        currentPeriodEnd: params.currentPeriodEnd,
-      },
-    );
-    const row = await manager.findOne({
-      where: { id: params.id, tenantId: params.tenantId },
-    });
-    if (!row) {
-      throw new Error(`Subscription ${params.id} not found after update`);
+    if (subscription.version === 0) {
+      await manager.insert({
+        id: subscription.id,
+        tenantId: subscription.tenantId,
+        stripeSubscriptionId: subscription.stripeSubscriptionId,
+        stripeCustomerId: subscription.stripeCustomerId,
+        planId: subscription.planId,
+        status: STATUS_TO_COLUMN[subscription.status],
+        currentPeriodStart: subscription.currentPeriodStart,
+        currentPeriodEnd: subscription.currentPeriodEnd,
+        version: 1,
+        createdAt: subscription.createdAt,
+        updatedAt: subscription.updatedAt,
+      });
+    } else {
+      const result = await manager.update(
+        {
+          id: subscription.id,
+          tenantId: subscription.tenantId,
+          version: subscription.version,
+        },
+        {
+          stripeSubscriptionId: subscription.stripeSubscriptionId,
+          stripeCustomerId: subscription.stripeCustomerId,
+          status: STATUS_TO_COLUMN[subscription.status],
+          currentPeriodStart: subscription.currentPeriodStart,
+          currentPeriodEnd: subscription.currentPeriodEnd,
+          version: subscription.version + 1,
+          updatedAt: subscription.updatedAt,
+        },
+      );
+
+      // `affected === 0` means the (id, tenantId, version) tuple did not
+      // match: an optimistic-lock conflict, or a row that is not visible in
+      // this tenant. We fail closed and never leak existence.
+      if (result.affected === 0) {
+        throw new ConflictError(
+          'SUBSCRIPTION',
+          'modification concurrente détectée',
+        );
+      }
     }
-    return this.toDomain(row);
+
+    const saved = await manager.findOne({
+      where: { id: subscription.id, tenantId: subscription.tenantId },
+    });
+    if (!saved) {
+      throw new SubscriptionNotFoundError(subscription.id);
+    }
+    return this.toDomain(saved);
   }
 
   private toDomain(row: SubscriptionEntity): Subscription {
@@ -124,6 +144,7 @@ export class TypeOrmSubscriptionRepository implements SubscriptionRepository {
       currentPeriodEnd: row.currentPeriodEnd,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      version: row.version,
     });
   }
 }

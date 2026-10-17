@@ -50,4 +50,7 @@ export class SubscriptionEntity {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
 }

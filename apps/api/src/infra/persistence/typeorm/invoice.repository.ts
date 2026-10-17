@@ -1,18 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
+import { ConflictError } from '../../../core/errors/domain-error';
+import { InvoiceNotFoundError } from '../../../core/errors/invoice-not-found.error';
+import type {
+  FindInvoiceByStripeIdParams,
+  FindInvoiceParams,
+  InvoiceRepository,
+} from '../../../core/application/ports/invoice.repository';
 import type {
   CursorPage,
   CursorParams,
 } from '../../../core/application/ports/pagination';
-import {
-  CreateInvoiceParams,
-  FindInvoiceByStripeIdParams,
-  FindInvoiceParams,
-  InvoiceRepository,
-  UpdateInvoiceStatusParams,
-} from '../../../core/application/ports/invoice.repository';
 import { Invoice, InvoiceStatus } from '../../../core/domain/invoice.entity';
 import { decodeCursor, encodeCursor } from './cursor';
 import { InvoiceEntity, InvoiceStatusColumn } from './invoice.entity';
@@ -100,38 +99,55 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
     };
   }
 
-  async create(params: CreateInvoiceParams): Promise<Invoice> {
+  async save(invoice: Invoice): Promise<Invoice> {
     const manager = this.manager();
-    const row = await manager.save(
-      manager.create({
-        id: randomUUID(),
-        tenantId: params.tenantId,
-        amountCents: params.amountCents,
-        currency: params.currency,
-        description: params.description,
-        customerEmail: params.customerEmail,
-      }),
-    );
-    return this.toDomain(row);
-  }
 
-  async updateStatus(params: UpdateInvoiceStatusParams): Promise<Invoice> {
-    const manager = this.manager();
-    await manager.update(
-      { id: params.id, tenantId: params.tenantId },
-      {
-        status: STATUS_TO_COLUMN[params.status],
-        stripeInvoiceId: params.stripeInvoiceId,
-        paidAt: params.paidAt,
-      },
-    );
-    const row = await manager.findOne({
-      where: { id: params.id, tenantId: params.tenantId },
-    });
-    if (!row) {
-      throw new Error(`Invoice ${params.id} not found after update`);
+    if (invoice.version === 0) {
+      await manager.insert({
+        id: invoice.id,
+        tenantId: invoice.tenantId,
+        stripeInvoiceId: invoice.stripeInvoiceId,
+        amountCents: invoice.amountCents,
+        currency: invoice.currency,
+        status: STATUS_TO_COLUMN[invoice.status],
+        description: invoice.description,
+        customerEmail: invoice.customerEmail,
+        paidAt: invoice.paidAt,
+        version: 1,
+        createdAt: invoice.createdAt,
+        updatedAt: invoice.updatedAt,
+      });
+    } else {
+      const result = await manager.update(
+        {
+          id: invoice.id,
+          tenantId: invoice.tenantId,
+          version: invoice.version,
+        },
+        {
+          stripeInvoiceId: invoice.stripeInvoiceId,
+          status: STATUS_TO_COLUMN[invoice.status],
+          paidAt: invoice.paidAt,
+          version: invoice.version + 1,
+          updatedAt: invoice.updatedAt,
+        },
+      );
+
+      // `affected === 0` means the (id, tenantId, version) tuple did not
+      // match: an optimistic-lock conflict, or a row that is not visible in
+      // this tenant. We fail closed and never leak existence.
+      if (result.affected === 0) {
+        throw new ConflictError('INVOICE', 'modification concurrente détectée');
+      }
     }
-    return this.toDomain(row);
+
+    const saved = await manager.findOne({
+      where: { id: invoice.id, tenantId: invoice.tenantId },
+    });
+    if (!saved) {
+      throw new InvoiceNotFoundError(invoice.id);
+    }
+    return this.toDomain(saved);
   }
 
   private toDomain(row: InvoiceEntity): Invoice {
@@ -147,6 +163,7 @@ export class TypeOrmInvoiceRepository implements InvoiceRepository {
       paidAt: row.paidAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      version: row.version,
     });
   }
 }
