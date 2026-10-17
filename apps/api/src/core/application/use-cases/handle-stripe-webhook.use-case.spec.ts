@@ -1,4 +1,7 @@
-import { Invoice, InvoiceStatus } from '../../../core/domain/invoice.entity';
+import {
+  Invoice,
+  InvoiceStatus,
+} from '../../../core/domain/invoice.entity';
 import {
   Subscription,
   SubscriptionStatus,
@@ -22,16 +25,14 @@ describe('HandleStripeWebhookUseCase', () => {
     findById: jest.fn(),
     findByStripeId: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    updateStatus: jest.fn(),
+    save: jest.fn(),
   };
 
   const subscriptionRepository: SubscriptionRepository = {
     findById: jest.fn(),
     findByStripeId: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    updateStatus: jest.fn(),
+    save: jest.fn(),
   };
 
   const domainEventPublisher: DomainEventPublisher = {
@@ -59,6 +60,10 @@ describe('HandleStripeWebhookUseCase', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (invoiceRepository.save as jest.Mock).mockImplementation(async (e) => e);
+    (subscriptionRepository.save as jest.Mock).mockImplementation(
+      async (e) => e,
+    );
   });
 
   it('throws PaymentFailedError on invalid signature', async () => {
@@ -71,7 +76,7 @@ describe('HandleStripeWebhookUseCase', () => {
     ).rejects.toBeInstanceOf(PaymentFailedError);
   });
 
-  it('processes invoice.payment_succeeded event', async () => {
+  it('marks the invoice paid and publishes invoice.paid', async () => {
     const invoice = Invoice.create({
       id: 'inv-1',
       tenantId: 'tenant-1',
@@ -83,26 +88,46 @@ describe('HandleStripeWebhookUseCase', () => {
       data: { object: { id: 'inv_stripe_123' } },
     });
     (invoiceRepository.findByStripeId as jest.Mock).mockResolvedValue(invoice);
-    (invoiceRepository.updateStatus as jest.Mock).mockResolvedValue(invoice);
 
-    const result = await useCase.execute({
-      payload: 'body',
-      signature: 'sig',
-    });
+    const result = await useCase.execute({ payload: 'body', signature: 'sig' });
 
     expect(result.processed).toBe(true);
-    expect(invoiceRepository.updateStatus).toHaveBeenCalledWith(
-      expect.objectContaining({
-        status: InvoiceStatus.PAID,
-        stripeInvoiceId: 'inv_stripe_123',
-      }),
-    );
+    expect(invoiceRepository.save).toHaveBeenCalledWith(invoice);
+    expect(invoice.status).toBe(InvoiceStatus.PAID);
     expect(domainEventPublisher.publish).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'invoice.paid' }),
+      expect.objectContaining({
+        type: 'invoice.paid',
+        tenantId: 'tenant-1',
+        payload: { invoiceId: 'inv-1', stripeInvoiceId: 'inv_stripe_123' },
+      }),
     );
   });
 
-  it('processes invoice.payment_failed event', async () => {
+  it('is idempotent: replaying payment_succeeded on a paid invoice saves but emits nothing', async () => {
+    const alreadyPaid = Invoice.create({
+      id: 'inv-1',
+      tenantId: 'tenant-1',
+      amountCents: 2999,
+      status: InvoiceStatus.PAID,
+      stripeInvoiceId: 'inv_stripe_123',
+      paidAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'invoice.payment_succeeded',
+      data: { object: { id: 'inv_stripe_123' } },
+    });
+    (invoiceRepository.findByStripeId as jest.Mock).mockResolvedValue(
+      alreadyPaid,
+    );
+
+    const result = await useCase.execute({ payload: 'body', signature: 'sig' });
+
+    expect(result.processed).toBe(true);
+    expect(invoiceRepository.save).toHaveBeenCalledWith(alreadyPaid);
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
+  });
+
+  it('marks the invoice failed and publishes invoice.failed', async () => {
     const invoice = Invoice.create({
       id: 'inv-2',
       tenantId: 'tenant-1',
@@ -114,17 +139,11 @@ describe('HandleStripeWebhookUseCase', () => {
       data: { object: { id: 'inv_stripe_456' } },
     });
     (invoiceRepository.findByStripeId as jest.Mock).mockResolvedValue(invoice);
-    (invoiceRepository.updateStatus as jest.Mock).mockResolvedValue(invoice);
 
-    const result = await useCase.execute({
-      payload: 'body',
-      signature: 'sig',
-    });
+    const result = await useCase.execute({ payload: 'body', signature: 'sig' });
 
     expect(result.processed).toBe(true);
-    expect(invoiceRepository.updateStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: InvoiceStatus.FAILED }),
-    );
+    expect(invoiceRepository.save).toHaveBeenCalledWith(invoice);
     expect(domainEventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'invoice.failed',
@@ -134,7 +153,21 @@ describe('HandleStripeWebhookUseCase', () => {
     );
   });
 
-  it('processes customer.subscription.updated event', async () => {
+  it('warns and does nothing when the invoice is unknown', async () => {
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'invoice.payment_succeeded',
+      data: { object: { id: 'inv_stripe_unknown' } },
+    });
+    (invoiceRepository.findByStripeId as jest.Mock).mockResolvedValue(null);
+
+    await useCase.execute({ payload: 'body', signature: 'sig' });
+
+    expect(invoiceRepository.save).not.toHaveBeenCalled();
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('activates the subscription and publishes subscription.updated', async () => {
     const subscription = Subscription.create({
       id: 'sub-1',
       tenantId: 'tenant-1',
@@ -155,9 +188,6 @@ describe('HandleStripeWebhookUseCase', () => {
     (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
       subscription,
     );
-    (subscriptionRepository.updateStatus as jest.Mock).mockResolvedValue(
-      subscription,
-    );
 
     const result = await useCase.execute({
       payload: 'body',
@@ -165,8 +195,11 @@ describe('HandleStripeWebhookUseCase', () => {
     });
 
     expect(result.processed).toBe(true);
-    expect(subscriptionRepository.updateStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ status: SubscriptionStatus.ACTIVE }),
+    const saved = (subscriptionRepository.save as jest.Mock).mock
+      .calls[0][0] as Subscription;
+    expect(saved.status).toBe(SubscriptionStatus.ACTIVE);
+    expect(subscription.currentPeriodStart).toEqual(
+      new Date(1700000000 * 1000),
     );
     expect(domainEventPublisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -177,7 +210,100 @@ describe('HandleStripeWebhookUseCase', () => {
     );
   });
 
-  it('processes customer.subscription.deleted event', async () => {
+  it('is idempotent for a replayed subscription update with identical state', async () => {
+    const start = new Date(1700000000 * 1000);
+    const end = new Date(1700003600 * 1000);
+    const subscription = Subscription.create({
+      id: 'sub-1',
+      tenantId: 'tenant-1',
+      planId: 'pro',
+      stripeSubscriptionId: 'sub_stripe_123',
+      status: SubscriptionStatus.ACTIVE,
+      currentPeriodStart: start,
+      currentPeriodEnd: end,
+    });
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_stripe_123',
+          status: 'active',
+          current_period_start: 1700000000,
+          current_period_end: 1700003600,
+        },
+      },
+    });
+    (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
+      subscription,
+    );
+
+    await useCase.execute({ payload: 'body', signature: 'sig' });
+
+    expect(subscriptionRepository.save).toHaveBeenCalledWith(subscription);
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
+  });
+
+  it('cancels the subscription on customer.subscription.updated with canceled status and publishes subscription.deleted', async () => {
+    const subscription = Subscription.create({
+      id: 'sub-cancel',
+      tenantId: 'tenant-1',
+      planId: 'pro',
+      stripeSubscriptionId: 'sub_stripe_canceled',
+      status: SubscriptionStatus.ACTIVE,
+    });
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_stripe_canceled',
+          status: 'canceled',
+        },
+      },
+    });
+    (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
+      subscription,
+    );
+
+    await useCase.execute({ payload: 'body', signature: 'sig' });
+
+    const saved = (subscriptionRepository.save as jest.Mock).mock
+      .calls[0][0] as Subscription;
+    expect(saved.status).toBe(SubscriptionStatus.CANCELLED);
+    expect(domainEventPublisher.publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'subscription.deleted',
+        tenantId: 'tenant-1',
+        payload: { subscriptionId: 'sub-cancel' },
+      }),
+    );
+  });
+
+  it('is idempotent when subscription is already cancelled on updated event (no event)', async () => {
+    const subscription = Subscription.create({
+      id: 'sub-cancel',
+      tenantId: 'tenant-1',
+      planId: 'pro',
+      stripeSubscriptionId: 'sub_stripe_canceled',
+      status: SubscriptionStatus.CANCELLED,
+    });
+    (paymentGateway.verifyWebhook as jest.Mock).mockReturnValue({
+      type: 'customer.subscription.updated',
+      data: {
+        object: {
+          id: 'sub_stripe_canceled',
+          status: 'canceled',
+        },
+      },
+    });
+    (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
+      subscription,
+    );
+
+    await useCase.execute({ payload: 'body', signature: 'sig' });
+
+    expect(domainEventPublisher.publish).not.toHaveBeenCalled();
+  });
+  it('cancels the subscription and publishes subscription.deleted', async () => {
     const subscription = Subscription.create({
       id: 'sub-2',
       tenantId: 'tenant-1',
@@ -191,9 +317,6 @@ describe('HandleStripeWebhookUseCase', () => {
     (subscriptionRepository.findByStripeId as jest.Mock).mockResolvedValue(
       subscription,
     );
-    (subscriptionRepository.updateStatus as jest.Mock).mockResolvedValue(
-      subscription,
-    );
 
     const result = await useCase.execute({
       payload: 'body',
@@ -201,7 +324,7 @@ describe('HandleStripeWebhookUseCase', () => {
     });
 
     expect(result.processed).toBe(true);
-    expect(subscriptionRepository.updateStatus).toHaveBeenCalledWith(
+    expect(subscriptionRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({ status: SubscriptionStatus.CANCELLED }),
     );
     expect(domainEventPublisher.publish).toHaveBeenCalledWith(

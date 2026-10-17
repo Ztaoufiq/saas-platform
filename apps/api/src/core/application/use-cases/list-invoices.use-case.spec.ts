@@ -7,8 +7,7 @@ describe('ListInvoicesUseCase', () => {
     findById: jest.fn(),
     findByStripeId: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    updateStatus: jest.fn(),
+    save: jest.fn(),
   };
 
   const useCase = new ListInvoicesUseCase(invoiceRepository);

@@ -1,21 +1,13 @@
-import type {
-  InvoiceFailedPayload,
-  InvoicePaidPayload,
-  SubscriptionDeletedPayload,
-  SubscriptionUpdatedPayload,
-} from '@saas/shared';
-import { InvoiceStatus } from '../../domain/invoice.entity';
+import { mapStripeSubscriptionStatus } from '../../domain/subscription-status.mapper';
 import { SubscriptionStatus } from '../../domain/subscription.entity';
 import { PaymentFailedError } from '../../errors/payment-failed.error';
-import {
-  DOMAIN_EVENT_TYPES,
-  type DomainEventPublisher,
-} from '../ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
 import type { InvoiceRepository } from '../ports/invoice.repository';
 import type { LoggerPort } from '../ports/logger.port';
 import type { PaymentGateway } from '../ports/payment-gateway';
 import type { SubscriptionRepository } from '../ports/subscription.repository';
 import type { TransactionManager } from '../ports/transaction-manager';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
 
 export class HandleStripeWebhookUseCase {
   constructor(
@@ -70,7 +62,9 @@ export class HandleStripeWebhookUseCase {
     return { processed: true };
   }
 
-  private async handleInvoicePaid(data: Record<string, unknown>): Promise<void> {
+  private async handleInvoicePaid(
+    data: Record<string, unknown>,
+  ): Promise<void> {
     const stripeInvoiceId = data.id as string;
 
     const invoice = await this.invoiceRepository.findByStripeId({
@@ -85,26 +79,15 @@ export class HandleStripeWebhookUseCase {
     }
 
     await this.transactionManager.runInTransaction(async () => {
-      await this.invoiceRepository.updateStatus({
-        tenantId: invoice.tenantId,
-        id: invoice.id,
-        status: InvoiceStatus.PAID,
-        stripeInvoiceId,
-        paidAt: new Date(),
-      });
-
-      const payload: InvoicePaidPayload = { invoiceId: invoice.id, stripeInvoiceId };
-
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
-        tenantId: invoice.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: payload as unknown as Record<string, unknown>,
-      });
+      invoice.markPaid(stripeInvoiceId);
+      await this.invoiceRepository.save(invoice);
+      await publishRecordedEvents(invoice, this.domainEventPublisher);
     });
   }
 
-  private async handleInvoiceFailed(data: Record<string, unknown>): Promise<void> {
+  private async handleInvoiceFailed(
+    data: Record<string, unknown>,
+  ): Promise<void> {
     const stripeInvoiceId = data.id as string;
 
     const invoice = await this.invoiceRepository.findByStripeId({
@@ -112,123 +95,89 @@ export class HandleStripeWebhookUseCase {
     });
     if (!invoice) {
       this.logger.warn({
-        message: 'Invoice not found for failed Stripe event',
+        message: 'Invoice not found for Stripe event',
         stripeInvoiceId,
       });
       return;
     }
 
     await this.transactionManager.runInTransaction(async () => {
-      await this.invoiceRepository.updateStatus({
-        tenantId: invoice.tenantId,
-        id: invoice.id,
-        status: InvoiceStatus.FAILED,
-        stripeInvoiceId,
-        paidAt: null,
-      });
-
-      const payload: InvoiceFailedPayload = { invoiceId: invoice.id, stripeInvoiceId };
-
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.INVOICE_FAILED,
-        tenantId: invoice.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: payload as unknown as Record<string, unknown>,
-      });
+      invoice.markFailed(stripeInvoiceId);
+      await this.invoiceRepository.save(invoice);
+      await publishRecordedEvents(invoice, this.domainEventPublisher);
     });
   }
 
   private async handleSubscriptionUpdated(
     data: Record<string, unknown>,
   ): Promise<void> {
-    const stripeSubId = data.id as string;
-    const status = data.status as string;
+    const stripeSubscriptionId = data.id as string;
 
     const subscription = await this.subscriptionRepository.findByStripeId({
-      stripeSubscriptionId: stripeSubId,
+      stripeSubscriptionId,
     });
     if (!subscription) {
       this.logger.warn({
-        message: 'Subscription not found for Stripe event',
-        stripeSubscriptionId: stripeSubId,
+        message: 'Subscription not found for updated Stripe event',
+        stripeSubscriptionId,
       });
       return;
     }
 
-    const periodStart = data.current_period_start
-      ? new Date((data.current_period_start as number) * 1000)
-      : null;
-    const periodEnd = data.current_period_end
-      ? new Date((data.current_period_end as number) * 1000)
-      : null;
-
-    const statusMap: Record<string, SubscriptionStatus> = {
-      active: SubscriptionStatus.ACTIVE,
-      past_due: SubscriptionStatus.PAST_DUE,
-      cancelled: SubscriptionStatus.CANCELLED,
-      incomplete: SubscriptionStatus.INCOMPLETE,
-    };
-
-    const resolvedStatus = statusMap[status] ?? SubscriptionStatus.INCOMPLETE;
+    const start = this.toDate(data.current_period_start);
+    const end = this.toDate(data.current_period_end);
+    const status = mapStripeSubscriptionStatus(data.status as string);
 
     await this.transactionManager.runInTransaction(async () => {
-      await this.subscriptionRepository.updateStatus({
-        tenantId: subscription.tenantId,
-        id: subscription.id,
-        status: resolvedStatus,
-        currentPeriodStart: periodStart,
-        currentPeriodEnd: periodEnd,
-      });
+      // CANCELLED status (from updated or deleted events) emits subscription.deleted
+      switch (status) {
+        case SubscriptionStatus.ACTIVE:
+          subscription.activate(start, end);
+          break;
+        case SubscriptionStatus.PAST_DUE:
+          subscription.markPastDue(start, end);
+          break;
+        case SubscriptionStatus.CANCELLED:
+          subscription.cancel();
+          break;
+        case SubscriptionStatus.INCOMPLETE:
+          subscription.markIncomplete(start, end);
+          break;
+      }
 
-      const payload: SubscriptionUpdatedPayload = {
-        subscriptionId: subscription.id,
-        status: resolvedStatus,
-      };
-
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.SUBSCRIPTION_UPDATED,
-        tenantId: subscription.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: payload as unknown as Record<string, unknown>,
-      });
+      await this.subscriptionRepository.save(subscription);
+      await publishRecordedEvents(subscription, this.domainEventPublisher);
     });
   }
 
   private async handleSubscriptionDeleted(
     data: Record<string, unknown>,
   ): Promise<void> {
-    const stripeSubId = data.id as string;
+    const stripeSubscriptionId = data.id as string;
 
     const subscription = await this.subscriptionRepository.findByStripeId({
-      stripeSubscriptionId: stripeSubId,
+      stripeSubscriptionId,
     });
     if (!subscription) {
       this.logger.warn({
         message: 'Subscription not found for deleted Stripe event',
-        stripeSubscriptionId: stripeSubId,
+        stripeSubscriptionId,
       });
       return;
     }
 
     await this.transactionManager.runInTransaction(async () => {
-      await this.subscriptionRepository.updateStatus({
-        tenantId: subscription.tenantId,
-        id: subscription.id,
-        status: SubscriptionStatus.CANCELLED,
-        currentPeriodStart: null,
-        currentPeriodEnd: null,
-      });
-
-      const payload: SubscriptionDeletedPayload = {
-        subscriptionId: subscription.id,
-      };
-
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.SUBSCRIPTION_DELETED,
-        tenantId: subscription.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: payload as unknown as Record<string, unknown>,
-      });
+      subscription.cancel();
+      await this.subscriptionRepository.save(subscription);
+      await publishRecordedEvents(subscription, this.domainEventPublisher);
     });
+  }
+
+  private toDate(value: unknown): Date | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+    const seconds = Number(value);
+    return Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
   }
 }

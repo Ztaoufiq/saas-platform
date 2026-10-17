@@ -1,11 +1,9 @@
 import { Invoice } from '../../domain/invoice.entity';
 import type { AuditGateway } from '../ports/audit-gateway';
-import {
-  DOMAIN_EVENT_TYPES,
-  type DomainEventPublisher,
-} from '../ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
 import type { InvoiceRepository } from '../ports/invoice.repository';
 import type { TransactionManager } from '../ports/transaction-manager';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
 
 export class CreateInvoiceUseCase {
   constructor(
@@ -24,7 +22,7 @@ export class CreateInvoiceUseCase {
     customerEmail?: string | null;
   }): Promise<Invoice> {
     const invoice = await this.transactionManager.runInTransaction(async () => {
-      const created = await this.invoiceRepository.create({
+      const entity = Invoice.register({
         tenantId: input.tenantId,
         amountCents: input.amountCents,
         currency: input.currency ?? 'usd',
@@ -32,18 +30,11 @@ export class CreateInvoiceUseCase {
         customerEmail: input.customerEmail ?? null,
       });
 
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.INVOICE_CREATED,
-        tenantId: input.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: {
-          invoiceId: created.id,
-          amountCents: created.amountCents,
-          currency: created.currency,
-        },
-      });
-
-      return created;
+      const saved = await this.invoiceRepository.save(entity);
+      // The events are recorded on `entity` (the mutated instance); `save`
+      // returns a freshly rehydrated instance whose event buffer is empty.
+      await publishRecordedEvents(entity, this.domainEventPublisher);
+      return saved;
     });
 
     // Audit is an asynchronous side effect (BullMQ queue) and stays outside the

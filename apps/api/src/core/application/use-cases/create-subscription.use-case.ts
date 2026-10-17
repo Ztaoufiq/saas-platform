@@ -1,13 +1,10 @@
-import type { SubscriptionCreatedPayload } from '@saas/shared';
 import { Subscription } from '../../domain/subscription.entity';
 import type { AuditGateway } from '../ports/audit-gateway';
-import {
-  DOMAIN_EVENT_TYPES,
-  type DomainEventPublisher,
-} from '../ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
 import type { LoggerPort } from '../ports/logger.port';
 import type { SubscriptionRepository } from '../ports/subscription.repository';
 import type { TransactionManager } from '../ports/transaction-manager';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
 
 export class CreateSubscriptionUseCase {
   constructor(
@@ -26,26 +23,17 @@ export class CreateSubscriptionUseCase {
   }): Promise<Subscription> {
     const subscription = await this.transactionManager.runInTransaction(
       async () => {
-        const created = await this.subscriptionRepository.create({
+        const entity = Subscription.subscribe({
           tenantId: input.tenantId,
           planId: input.planId,
           stripeCustomerId: input.stripeCustomerId ?? null,
         });
 
-        const payload: SubscriptionCreatedPayload = {
-          subscriptionId: created.id,
-          planId: created.planId,
-          status: created.status,
-        };
-
-        await this.domainEventPublisher.publish({
-          type: DOMAIN_EVENT_TYPES.SUBSCRIPTION_CREATED,
-          tenantId: input.tenantId,
-          occurredAt: new Date().toISOString(),
-          payload: payload as unknown as Record<string, unknown>,
-        });
-
-        return created;
+        const saved = await this.subscriptionRepository.save(entity);
+        // The events are recorded on `entity` (the mutated instance); `save`
+        // returns a freshly rehydrated instance whose event buffer is empty.
+        await publishRecordedEvents(entity, this.domainEventPublisher);
+        return saved;
       },
     );
 
