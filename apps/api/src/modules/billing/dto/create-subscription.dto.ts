@@ -1,9 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateSubscriptionDto {
   @ApiProperty({ example: 'pro_monthly', description: 'Plan identifier' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
   planId: string;
 

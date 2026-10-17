@@ -24,7 +24,12 @@ import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { StripeWebhookGuard } from '../../infra/payment/stripe-webhook.guard';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { CreateSubscriptionDto } from './dto/create-subscription.dto';
+import { InvoiceResponseDto } from './dto/invoice-response.dto';
+import { InvoicePageDto } from './dto/invoice-page.dto';
 import { ListInvoicesQueryDto } from './dto/list-invoices-query.dto';
+import { SubscriptionResponseDto } from './dto/subscription-response.dto';
+import { toInvoiceResponseDto } from './dto/invoice-response.mapper';
+import { toSubscriptionResponseDto } from './dto/subscription-response.mapper';
 
 @ApiTags('billing')
 @Controller('billing')
@@ -40,8 +45,11 @@ export class BillingController {
   @Post('invoices')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, TenantGuard)
-  create(@Body() dto: CreateInvoiceDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.createInvoice.execute({
+  async create(
+    @Body() dto: CreateInvoiceDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<InvoiceResponseDto> {
+    const invoice = await this.createInvoice.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       amountCents: dto.amountCents,
@@ -49,45 +57,52 @@ export class BillingController {
       description: dto.description,
       customerEmail: dto.customerEmail,
     });
+    return toInvoiceResponseDto(invoice);
   }
 
   @Post('subscriptions')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, TenantGuard)
-  createSubscription(
+  async createSubscription(
     @Body() dto: CreateSubscriptionDto,
     @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.createSubscriptionUseCase.execute({
+  ): Promise<SubscriptionResponseDto> {
+    const subscription = await this.createSubscriptionUseCase.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       stripeCustomerId: dto.stripeCustomerId,
       planId: dto.planId,
     });
+    return toSubscriptionResponseDto(subscription);
   }
 
   @Get('invoices')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, TenantGuard)
-  list(
+  async list(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListInvoicesQueryDto,
-  ) {
-    return this.listInvoices.execute({
+  ): Promise<InvoicePageDto> {
+    const page = await this.listInvoices.execute({
       tenantId: user.tenantId,
       limit: query.limit ?? 20,
       cursor: query.cursor ?? null,
     });
+    return {
+      items: page.items.map((invoice) => toInvoiceResponseDto(invoice)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Get('invoices/:id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, TenantGuard)
-  get(
+  async get(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
-  ) {
-    return this.getInvoice.execute({ tenantId: user.tenantId, id });
+  ): Promise<InvoiceResponseDto> {
+    const invoice = await this.getInvoice.execute({ tenantId: user.tenantId, id });
+    return toInvoiceResponseDto(invoice);
   }
 
   @Post('webhooks/stripe')
