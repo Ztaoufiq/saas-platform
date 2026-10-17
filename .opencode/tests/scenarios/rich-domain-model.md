@@ -1,4 +1,4 @@
-# Scénario : Rich Domain Model (socle `AggregateRoot` + entités `Workflow` et `OutboxEntry`)
+# Scénario : Rich Domain Model (socle `AggregateRoot` + entités `Workflow`, `OutboxEntry`, `Invoice` et `Subscription`)
 
 ## Contexte
 
@@ -66,6 +66,55 @@
 10. Non-régression outbox : `project.created` → `OutboxEntry PENDING` → relay →
     `PROCESSED` → event sur `events` + `n8n` (e2e `outbox.e2e-spec.ts`).
 
+### `Invoice` + `Subscription` (RDM-9 / RDM-8)
+
+11. Vérifier l'agrégat `Invoice extends AggregateRoot` :
+    - `create()` : **réhydratation tolérante** (aucun throw), `currency`
+      normalisée (`trim().toLowerCase()`, défaut `usd`), `version=0`,
+      `updatedAt` défaut `createdAt` ;
+    - `register()` : invariant `amountCents` entier `> 0` (`INVOICE.INVALID`),
+      puis `create` + `record('invoice.created')`
+      (`{ invoiceId, amountCents, currency }`), génère l'`id` si absent ;
+    - `markPaid(stripeInvoiceId, now)` : `PAID` + `stripeInvoiceId` + `paidAt` +
+      `record('invoice.paid')` ; **idempotent** (déjà `PAID` → no-op sans event) ;
+    - `markFailed(stripeInvoiceId, now)` : `FAILED`, `paidAt=null`, record
+      `invoice.failed` ; idempotent si déjà `FAILED` ;
+    - `cancel()` : `CANCELLED`, **aucun** événement.
+12. Vérifier l'agrégat `Subscription extends AggregateRoot` :
+    - `subscribe()` : invariant `planId` non vide (`SUBSCRIPTION.INVALID`) puis
+      émet `subscription.created` ; `create()` reste permissif (réhydratation
+      tolérante) ;
+    - `activate`/`markPastDue`/`markIncomplete(start, end)` : no-op si statut et
+      périodes identiques, sinon `SUBSCRIPTION_UPDATED` (un renouvellement —
+      même statut, périodes différentes — émet) ;
+    - `cancel()` : `CANCELLED` + périodes `null` + `SUBSCRIPTION_DELETED`.
+13. Vérifier le mapper `mapStripeSubscriptionStatus` (fonction pure) :
+    `active→ACTIVE`, `past_due→PAST_DUE`, `cancelled`/`canceled→CANCELLED`,
+    sinon `INCOMPLETE` ; le `statusMap` inline disparaît du use case.
+14. Vérifier les repositories (`TypeOrmInvoiceRepository` /
+    `TypeOrmSubscriptionRepository`) : `save(entity)` insert si `version===0`
+    (écrit `version 1`), sinon `UPDATE ... WHERE id + tenantId + version` +
+    `version + 1` ; `affected === 0` → `ConflictError('INVOICE'|'SUBSCRIPTION',
+    'modification concurrente détectée')` ; reload `findOne` tenant-scopé ;
+    absent → `InvoiceNotFoundError` / `SubscriptionNotFoundError`.
+    `findByStripeId` reste **non** tenant-scopé (contrat webhook).
+15. Vérifier les use cases : `CreateInvoiceUseCase`/`CreateSubscriptionUseCase`
+    construisent l'agrégat via `register`/`subscribe`, `save`, puis
+    `publishRecordedEvents(agrégat, publisher)` **depuis l'instance mutée** (le
+    `save` retourne une instance rehydratée dont le buffer est vide) ;
+    `HandleStripeWebhookUseCase` mute l'agrégat chargé puis `save` + flush par
+    branche (une transaction par branche).
+16. Vérifier l'**idempotence du rejeu** : `invoice.payment_succeeded` sur une
+    facture déjà `PAID` → `save` appelé mais **aucun** `publish`.
+17. Appliquer la migration `AddBillingVersions1700000000010` (colonnes
+    `invoices.version` et `subscriptions.version`, défaut `1`).
+18. Non-régression HTTP : `POST /billing/invoices`, `POST /billing/subscriptions`,
+    `GET /billing/invoices` (pagination curseur) inchangés — les réponses sont
+    **projetées** via `toInvoiceResponseDto`/`toSubscriptionResponseDto` et
+    n'exposent **jamais** `version` ni `domainEvents` (champs internes de
+    l'agrégat) ; `SUBSCRIBE.NOT_FOUND`/`SUBSCRIPTION.NOT_FOUND` → HTTP 404.
+
+
 ## Attendu
 
 - `core/domain/aggregate-root.ts` et `core/domain/workflow.entity.ts`
@@ -86,6 +135,16 @@
 - Conflit de version optimiste outbox : `OUTBOX.CONFLICT` (criteria
   `id + tenantId + version`, `affected === 0`, fail-closed).
 - Dead-letter : `attempts >= maxAttempts` → `status = DEAD_LETTER`.
+- `Invoice`/`Subscription` étendent `AggregateRoot` et émettent leurs événements
+  (`invoice.created/paid/failed`, `subscription.created/updated/deleted`) depuis
+  l'agrégat ; le flush outbox part de **l'instance mutée**, dans
+  `runInTransaction` (audit BullMQ hors transaction).
+- `InvoiceRepository`/`SubscriptionRepository` exposent `save(entity)` (plus de
+  `create`/`updateStatus`) ; toute écriture optimiste inclut
+  `id + tenantId + version` (fail-closed : `INVOICE.CONFLICT` /
+  `SUBSCRIPTION.CONFLICT`), `findByStripeId` reste non tenant-scopé.
+- Transitions Stripe **idempotentes** : un rejeu ne ré-émet pas d'événement
+  (mais `save` est appelé) ; le renouvellement (périodes modifiées) émet.
 
 ## Commandes
 
@@ -93,7 +152,8 @@
 npm run typecheck -w @saas/api
 npm run lint -w @saas/api
 npm test -w @saas/api
-node apps/api/scripts/migrate.js run          # appliquer 1700000000008 puis 1700000000009
+node apps/api/scripts/migrate.js run          # puis 1700000000008, 1700000000009, 1700000000010
 cd apps/api && npx jest --config ./test/jest-e2e.json test/n8n.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/outbox.e2e-spec.ts
+cd apps/api && npx jest --config ./test/jest-e2e.json test/invoices.e2e-spec.ts
 ```

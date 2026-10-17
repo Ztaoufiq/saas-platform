@@ -9,7 +9,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `infra/` (adaptateurs) et `modules/` (composition root NestJS). Migration progressive
   vers un **Rich Domain Model** (DDD tactique) : `AggregateRoot`, entités riches
   avec comportements + invariants, pattern `save(entity)`, versionnement optimiste
-  tenant‑scoped (`Workflow`, `OutboxEntry`).
+  tenant‑scoped (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`).
 - **Service de recherche** : workspace `apps/search` (NestJS) — indexeur
   Elasticsearch (prod : OpenSearch AWS), consomme la file BullMQ `search`
   (fan-out outbox best-effort) ; l'indexeur n'est jamais pointé par le trafic
@@ -31,7 +31,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel (2026-10-13)
+## État actuel (2026-10-17)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
@@ -58,14 +58,22 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 - **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
   remove/invite.
 - **Projects** (`projects`) : CRUD, slug unique par tenant, audit.
-- **Facturation** (`billing`) : entités `Invoice`/`Subscription`, webhook
-  Stripe (`StripeWebhookGuard` HMAC). Contrat partitionné dans
-  `packages/shared` (`types/billing.ts`, `types/billing-events.ts`) — source de
-  vérité unique des enums/types/événements, ré-exportée par `core/domain`. Le
-  webhook est un producteur d'événements outbox complet (`invoice.created/paid/
-  failed`, `subscription.created/updated/deleted`, atomiques dans
-  `runInTransaction`) ; gestion subscriptions réelle via `POST /billing/
-  subscriptions` (`CreateSubscriptionUseCase`).
+- **Facturation** (`billing`) : agrégats riches `Invoice`/`Subscription`
+  (`extends AggregateRoot`) — `register`/`markPaid`/`markFailed`/`cancel` et
+  `subscribe`/`activate`/`markPastDue`/`markIncomplete`/`cancel` portent les
+  invariants (`INVOICE.INVALID`, `SUBSCRIPTION.INVALID`), l'idempotence et
+  l'émission d'événements ; repositories `save(entity)` avec versionnement
+  optimiste tenant‑scoped (`INVOICE.CONFLICT`/`SUBSCRIPTION.CONFLICT`) ;
+  `findByStripeId` **non** tenant‑scopé (contrat webhook). Webhook Stripe
+  (`StripeWebhookGuard` HMAC). Contrat partitionné dans `packages/shared`
+  (`types/billing.ts`, `types/billing-events.ts`) — source de vérité unique des
+  enums/types/événements, ré-exportée par `core/domain`. Le webhook est un
+  producteur d'événements outbox complet (`invoice.created/paid/failed`,
+  `subscription.created/updated/deleted`, atomiques dans `runInTransaction`,
+  flush via `publishRecordedEvents` depuis l'instance mutée) ; gestion
+  subscriptions réelle via `POST /billing/subscriptions`
+  (`CreateSubscriptionUseCase`). Réponses **projetées** (jamais `version`/
+  `domainEvents`), `SubscriptionNotFoundError` → 404.
 - **Analytics** (`analytics`) : 4 endpoints (tenant metrics, platform overview
   avec RBAC owner/admin, activity, trends) — SQL + agrégation MongoDB audit.
 - **n8n** (`n8n`) : workflows d'automatisation configurés par tenant,
@@ -149,7 +157,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 72 suites / 381 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 81 suites / 468 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
