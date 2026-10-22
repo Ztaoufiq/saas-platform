@@ -53,30 +53,151 @@
 
 ### Étape 1 : Domaine (`core/domain/`)
 
-Créer l'entité métier :
+Créer une entité **riche** (agrégat) :
 
 ```typescript
 // core/domain/invoice.entity.ts
-export enum InvoiceStatus {
-  Draft = 'draft',
-  Pending = 'pending',
-  Paid = 'paid',
-}
+import { InvoiceStatus, type InvoiceId } from '@saas/shared';
+import { randomUUID } from 'node:crypto';
+import { DomainError } from '../errors/domain-error';
+import { AggregateRoot } from './aggregate-root';
+import { DOMAIN_EVENT_TYPES } from './domain-event';
+import { TenantId } from './tenant.entity';
 
-export interface Invoice {
-  id: string;
-  tenantId: string;
-  amount: number;
-  status: InvoiceStatus;
-  createdAt: Date;
-}
+export type { InvoiceId };
+export { InvoiceStatus };
 
-export class Invoice {
-  static create(props: Omit<Invoice, 'createdAt'>): Invoice {
-    return { ...props, createdAt: new Date() };
+export class Invoice extends AggregateRoot {
+  private constructor(
+    public readonly id: InvoiceId,
+    public readonly tenantId: TenantId,
+    public stripeInvoiceId: string | null,
+    public readonly amountCents: number,
+    public readonly currency: string,
+    public status: InvoiceStatus,
+    public readonly description: string | null,
+    public readonly customerEmail: string | null,
+    public paidAt: Date | null,
+    public readonly createdAt: Date,
+    public updatedAt: Date,
+    public version: number,
+  ) {
+    super();
+  }
+
+  static create(props: {
+    id: InvoiceId;
+    tenantId: TenantId;
+    stripeInvoiceId?: string | null;
+    amountCents: number;
+    currency?: string;
+    status?: InvoiceStatus;
+    description?: string | null;
+    customerEmail?: string | null;
+    paidAt?: Date | null;
+    createdAt?: Date;
+    updatedAt?: Date;
+    version?: number;
+  }): Invoice {
+    const createdAt = props.createdAt ?? new Date();
+    return new Invoice(
+      props.id,
+      props.tenantId,
+      props.stripeInvoiceId ?? null,
+      props.amountCents,
+      props.currency?.trim().toLowerCase() || 'usd',
+      props.status ?? InvoiceStatus.DRAFT,
+      props.description ?? null,
+      props.customerEmail ?? null,
+      props.paidAt ?? null,
+      createdAt,
+      props.updatedAt ?? createdAt,
+      props.version ?? 0,
+    );
+  }
+
+  static register(props: {
+    id?: InvoiceId;
+    tenantId: TenantId;
+    stripeInvoiceId?: string | null;
+    amountCents: number;
+    currency?: string;
+    status?: InvoiceStatus;
+    description?: string | null;
+    customerEmail?: string | null;
+    paidAt?: Date | null;
+    createdAt?: Date;
+    updatedAt?: Date;
+    version?: number;
+  }): Invoice {
+    if (!Number.isInteger(props.amountCents) || props.amountCents <= 0) {
+      throw new DomainError(
+        'amountCents must be a positive integer',
+        'INVOICE.INVALID',
+      );
+    }
+
+    const invoice = Invoice.create({ ...props, id: props.id ?? randomUUID() });
+    invoice.record({
+      type: DOMAIN_EVENT_TYPES.INVOICE_CREATED,
+      tenantId: invoice.tenantId,
+      occurredAt: new Date().toISOString(),
+      payload: {
+        invoiceId: invoice.id,
+        amountCents: invoice.amountCents,
+        currency: invoice.currency,
+      },
+    });
+    return invoice;
+  }
+
+  markPaid(stripeInvoiceId: string, now: Date = new Date()): void {
+    if (this.status === InvoiceStatus.PAID) {
+      return;
+    }
+    this.status = InvoiceStatus.PAID;
+    this.stripeInvoiceId = stripeInvoiceId;
+    this.paidAt = now;
+    this.updatedAt = now;
+    this.record({
+      type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
+      tenantId: this.tenantId,
+      occurredAt: now.toISOString(),
+      payload: { invoiceId: this.id, stripeInvoiceId },
+    });
+  }
+
+  cancel(now: Date = new Date()): void {
+    if (this.status === InvoiceStatus.CANCELLED) {
+      return;
+    }
+    this.status = InvoiceStatus.CANCELLED;
+    this.updatedAt = now;
+  }
+
+  /**
+   * Idempotent transition: replaying an already-failed Stripe webhook is a
+   * no-op and records no event.
+   */
+  markFailed(stripeInvoiceId: string, now: Date = new Date()): void {
+    if (this.status === InvoiceStatus.FAILED) {
+      return;
+    }
+    this.status = InvoiceStatus.FAILED;
+    this.stripeInvoiceId = stripeInvoiceId;
+    this.paidAt = null;
+    this.updatedAt = now;
+    this.record({
+      type: DOMAIN_EVENT_TYPES.INVOICE_FAILED,
+      tenantId: this.tenantId,
+      occurredAt: now.toISOString(),
+      payload: { invoiceId: this.id, stripeInvoiceId },
+    });
   }
 }
 ```
+
+*Extrait — voir §11 pour le patron complet.*
 
 ### Étape 2 : Ports (`core/application/ports/`)
 
@@ -84,10 +205,23 @@ Définir les interfaces de sortie :
 
 ```typescript
 // core/application/ports/invoice.repository.ts
+import { Invoice } from '../../domain/invoice.entity';
+import type { CursorPage, CursorParams } from './pagination';
+
+export interface FindInvoiceParams {
+  tenantId: string;
+  id: string;
+}
+
+export interface FindInvoiceByStripeIdParams {
+  stripeInvoiceId: string;
+}
+
 export interface InvoiceRepository {
-  create(params: CreateInvoiceParams): Promise<Invoice>;
   findById(params: FindInvoiceParams): Promise<Invoice | null>;
-  list(params: ListInvoiceParams): Promise<Invoice[]>;
+  findByStripeId(params: FindInvoiceByStripeIdParams): Promise<Invoice | null>;
+  list(params: CursorParams): Promise<CursorPage<Invoice>>;
+  save(invoice: Invoice): Promise<Invoice>;
 }
 
 export const INVOICE_REPOSITORY = Symbol('INVOICE_REPOSITORY');
@@ -95,19 +229,60 @@ export const INVOICE_REPOSITORY = Symbol('INVOICE_REPOSITORY');
 
 ### Étape 3 : Use Cases (`core/application/use-cases/`)
 
-Un use case = une seule responsabilité :
+Un use case = une seule responsabilité, suit le patron riche (charger/muter → `save` → flush des événements **dans** `runInTransaction` → audit BullMQ **hors** transaction) :
 
 ```typescript
 // core/application/use-cases/create-invoice.use-case.ts
+import { Invoice } from '../../domain/invoice.entity';
+import type { AuditGateway } from '../ports/audit-gateway';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
+import type { InvoiceRepository } from '../ports/invoice.repository';
+import type { TransactionManager } from '../ports/transaction-manager';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
+
 export class CreateInvoiceUseCase {
   constructor(
-    @Inject(INVOICE_REPOSITORY)
     private readonly invoiceRepository: InvoiceRepository,
+    private readonly auditGateway: AuditGateway,
+    private readonly domainEventPublisher: DomainEventPublisher,
+    private readonly transactionManager: TransactionManager,
   ) {}
 
-  async execute(input: CreateInvoiceInput): Promise<Invoice> {
-    // Logique métier
-    return this.invoiceRepository.create({ ... });
+  async execute(input: {
+    tenantId: string;
+    actorId: string;
+    amountCents: number;
+    currency?: string;
+    description?: string | null;
+    customerEmail?: string | null;
+  }): Promise<Invoice> {
+    const invoice = await this.transactionManager.runInTransaction(async () => {
+      const entity = Invoice.register({
+        tenantId: input.tenantId,
+        amountCents: input.amountCents,
+        currency: input.currency ?? 'usd',
+        description: input.description ?? null,
+        customerEmail: input.customerEmail ?? null,
+      });
+
+      const saved = await this.invoiceRepository.save(entity);
+      // The events are recorded on `entity` (the mutated instance); `save`
+      // returns a freshly rehydrated instance whose event buffer is empty.
+      await publishRecordedEvents(entity, this.domainEventPublisher);
+      return saved;
+    });
+
+    // Audit is an asynchronous side effect (BullMQ queue) and stays outside the
+    // SQL transaction.
+    await this.auditGateway.emit({
+      tenantId: input.tenantId,
+      actorId: input.actorId,
+      action: 'CREATE',
+      resource: 'invoice',
+      payload: { invoiceId: invoice.id, amountCents: invoice.amountCents },
+    });
+
+    return invoice;
   }
 }
 ```
@@ -121,15 +296,73 @@ export class CreateInvoiceUseCase {
 @Injectable()
 export class TypeOrmInvoiceRepository implements InvoiceRepository {
   constructor(
-    @InjectRepository(TypeOrmInvoiceEntity)
-    private readonly repo: Repository<TypeOrmInvoiceEntity>,
+    @InjectRepository(InvoiceEntity)
+    private readonly repo: Repository<InvoiceEntity>,
+    @Inject(TransactionContextStorage)
+    private readonly context: TransactionContextStorage,
   ) {}
 
+  private manager(): Repository<InvoiceEntity> {
+    const active = this.context.getActiveManager();
+    return active ? active.getRepository(InvoiceEntity) : this.repo;
+  }
+
   async findById(params: FindInvoiceParams): Promise<Invoice | null> {
-    const entity = await this.repo.findOne({
+    const row = await this.manager().findOne({
       where: { id: params.id, tenantId: params.tenantId }, // FILTRE TENANT
     });
-    return entity?.toDomain() ?? null;
+    return row ? this.toDomain(row) : null;
+  }
+
+  async save(invoice: Invoice): Promise<Invoice> {
+    const manager = this.manager();
+
+    if (invoice.version === 0) {
+      await manager.insert({
+        id: invoice.id,
+        tenantId: invoice.tenantId,
+        stripeInvoiceId: invoice.stripeInvoiceId,
+        amountCents: invoice.amountCents,
+        currency: invoice.currency,
+        status: STATUS_TO_COLUMN[invoice.status],
+        description: invoice.description,
+        customerEmail: invoice.customerEmail,
+        paidAt: invoice.paidAt,
+        version: 1,
+        createdAt: invoice.createdAt,
+        updatedAt: invoice.updatedAt,
+      });
+    } else {
+      const result = await manager.update(
+        {
+          id: invoice.id,
+          tenantId: invoice.tenantId,
+          version: invoice.version,
+        },
+        {
+          stripeInvoiceId: invoice.stripeInvoiceId,
+          status: STATUS_TO_COLUMN[invoice.status],
+          paidAt: invoice.paidAt,
+          version: invoice.version + 1,
+          updatedAt: invoice.updatedAt,
+        },
+      );
+
+      // `affected === 0` means the (id, tenantId, version) tuple did not
+      // match: an optimistic-lock conflict, or a row that is not visible in
+      // this tenant. We fail closed and never leak existence.
+      if (result.affected === 0) {
+        throw new ConflictError('INVOICE', 'modification concurrente détectée');
+      }
+    }
+
+    const saved = await manager.findOne({
+      where: { id: invoice.id, tenantId: invoice.tenantId },
+    });
+    if (!saved) {
+      throw new InvoiceNotFoundError(invoice.id);
+    }
+    return this.toDomain(saved);
   }
 }
 ```
@@ -185,7 +418,8 @@ imports: [
 
 ### Étape 7 : Tests
 
-- **Unit** : `core/application/use-cases/create-invoice.use-case.spec.ts` (mock le port)
+- **Unit** : `core/domain/invoice.entity.spec.ts` (invariants, transitions, idempotence)
+- **Unit** : `core/application/use-cases/create-invoice.use-case.spec.ts` (mock les ports)
 - **Unit** : `infra/persistence/typeorm/invoice.repository.spec.ts` (mock TypeORM)
 - **E2E** : `test/invoices.e2e-spec.ts` (supertest, AppTestingModule)
 
@@ -481,3 +715,549 @@ Contraintes :
 - Ne pas mélanger responsabilités distinctes dans un même commit.
 - Porter les taux de test et stats exacts dans les messages (ex. `58 suites /
   272 tests`).
+
+## 11. Patterns — Rich Domain Model (DDD tactique)
+
+### Quand utiliser ce patron
+
+- **Toute nouvelle entité métier** doit suivre ce patron.
+- Le **modèle anémique** (données + logique dans les use cases / repositories) est désormais **interdit** pour les entités migrées.
+- Entités **encore anémiques** à migrer plus tard : `User`, `Project`, `Tenant`, `SearchDocument`.
+
+### Les 3 responsabilités de l'entité
+
+1. **Comportements (transitions d'état)** : les méthodes explicites sur l'entité portent les transitions autorisées.
+2. **Invariants** : les règles métier sont validées dans le domaine et lèvent `DomainError` en cas de violation.
+3. **Émission d'événements** : seules les transitions pertinentes appellent `record(...)` via `AggregateRoot`.
+
+### Anatomie d'un agrégat riche
+
+| Élément | Règle |
+|---------|-------|
+| `extends AggregateRoot` | Obligatoire pour collecter les événements d'entité (framework-free). |
+| Constructeur **privé** | Empêche la construction directe non contrôlée. |
+| `static create()` | Réhydratation/création tolérante, **sans** émission d'événement, rétrocompatible. |
+| Factories métier (`register`/`open`/`subscribe`...) | Seules les transitions de « création métier » pertinentes émettent l'événement de création. |
+| Méthodes de transition **idempotentes** | Si déjà dans l'état cible, retourner sans effet et **sans** émettre d'événement (ex. webhook rejoué). |
+| `version` | Obligatoire pour le versionnement optimiste multi-tenant (géré par `save`). |
+| Invariants en `DomainError` | Codes stables (`INVOICE.INVALID`, `SUBSCRIPTION.INVALID`, `N8N_WORKFLOW.FORBIDDEN`, etc.). |
+
+### Extrait de code réel
+
+```typescript
+// apps/api/src/core/domain/aggregate-root.ts
+import type { DomainEvent } from './domain-event';
+
+/**
+ * Base class for aggregates: behaviour methods record domain events that the
+ * application layer flushes (transactional outbox) within the same
+ * transaction. Framework-free.
+ */
+export abstract class AggregateRoot {
+  private domainEvents: DomainEvent[] = [];
+
+  protected record(event: DomainEvent): void {
+    this.domainEvents.push(event);
+  }
+
+  pullDomainEvents(): DomainEvent[] {
+    const events = this.domainEvents;
+    this.domainEvents = [];
+    return events;
+  }
+}
+```
+
+```typescript
+// apps/api/src/core/domain/workflow.entity.ts (extrait fidèle au code réel)
+import { randomUUID } from 'node:crypto';
+import { ForbiddenError } from '../errors/domain-error';
+import { AggregateRoot } from './aggregate-root';
+import { TenantId } from './tenant.entity';
+
+export type WorkflowId = string;
+
+export class Workflow extends AggregateRoot {
+  private constructor(
+    public readonly id: WorkflowId,
+    public readonly tenantId: TenantId,
+    public readonly name: string,
+    public readonly n8nWorkflowId: string,
+    public readonly webhookUrl: string,
+    public readonly eventType: string,
+    public readonly createdAt: Date,
+    public isActive: boolean,
+    public updatedAt: Date,
+    public version: number,
+  ) {
+    super();
+  }
+
+  static create(props: {
+    id?: WorkflowId;
+    tenantId: TenantId;
+    name: string;
+    n8nWorkflowId: string;
+    webhookUrl: string;
+    eventType: string;
+    isActive?: boolean;
+    createdAt?: Date;
+    updatedAt?: Date;
+    version?: number;
+  }): Workflow {
+    const now = new Date();
+    return new Workflow(
+      props.id ?? randomUUID(),
+      props.tenantId,
+      props.name,
+      props.n8nWorkflowId,
+      props.webhookUrl,
+      props.eventType,
+      props.createdAt ?? now,
+      props.isActive ?? true,
+      props.updatedAt ?? now,
+      props.version ?? 0,
+    );
+  }
+
+  activate(): void {
+    if (this.isActive) {
+      return;
+    }
+    this.isActive = true;
+    this.touch();
+  }
+
+  deactivate(): void {
+    if (!this.isActive) {
+      return;
+    }
+    this.isActive = false;
+    this.touch();
+  }
+
+  toggle(): void {
+    if (this.isActive) {
+      this.deactivate();
+    } else {
+      this.activate();
+    }
+  }
+
+  assertTriggerable(): void {
+    if (!this.isActive) {
+      throw new ForbiddenError('N8N_WORKFLOW', 'Workflow is inactive');
+    }
+  }
+
+  private touch(): void {
+    this.updatedAt = new Date();
+  }
+}
+```
+
+### Les événements domaine
+
+- `record({ type, tenantId, occurredAt, payload })` est utilisé par l'agrégat pour collecter les événements.
+- Le `tenantId` est **obligatoire** dans chaque événement.
+- Le `payload` doit être **minimal et non sensible**.
+- Pas d'événement si aucun type au catalogue n'est pertinent (ex. `Invoice.cancel()` n'émet rien).
+- **Idempotence** : rejouer une transition déjà appliquée n'émet pas d'événement (cas typique : webhook Stripe rejoué).
+
+### Contrat repository `save(entity)`
+
+- Le repository ne porte **plus** de logique métier : il persiste uniquement.
+- `save(entity: Invoice): Promise<Invoice>` :
+  - **Insert** si `entity.version === 0` → `version: 1`.
+  - **Update optimiste** sinon → `UPDATE ... WHERE { id, tenantId, version }` + `version: entity.version + 1`. Si `affected === 0` → `ConflictError('INVOICE', 'modification concurrente détectée')` (**fail-closed**).
+- Le `tenantId` est **toujours** dans les critères d'update (fail-closed multi-tenant).
+- Le repository doit recharger/retourner une instance rehydratée (le buffer d'événements de l'instance retournée est vide).
+- **Exception documentée** : `findByStripeId` est volontairement **non tenant-scopé** (contrat webhook Stripe).
+
+```typescript
+// apps/api/src/infra/persistence/typeorm/invoice.repository.ts (extrait fidèle)
+async save(invoice: Invoice): Promise<Invoice> {
+  const manager = this.manager();
+
+  if (invoice.version === 0) {
+    await manager.insert({
+      id: invoice.id,
+      tenantId: invoice.tenantId,
+      stripeInvoiceId: invoice.stripeInvoiceId,
+      amountCents: invoice.amountCents,
+      currency: invoice.currency,
+      status: STATUS_TO_COLUMN[invoice.status],
+      description: invoice.description,
+      customerEmail: invoice.customerEmail,
+      paidAt: invoice.paidAt,
+      version: 1,
+      createdAt: invoice.createdAt,
+      updatedAt: invoice.updatedAt,
+    });
+  } else {
+    const result = await manager.update(
+      {
+        id: invoice.id,
+        tenantId: invoice.tenantId,
+        version: invoice.version,
+      },
+      {
+        stripeInvoiceId: invoice.stripeInvoiceId,
+        status: STATUS_TO_COLUMN[invoice.status],
+        paidAt: invoice.paidAt,
+        version: invoice.version + 1,
+        updatedAt: invoice.updatedAt,
+      },
+    );
+
+    // `affected === 0` means the (id, tenantId, version) tuple did not
+    // match: an optimistic-lock conflict, or a row that is not visible in
+    // this tenant. We fail closed and never leak existence.
+    if (result.affected === 0) {
+      throw new ConflictError('INVOICE', 'modification concurrente détectée');
+    }
+  }
+
+  const saved = await manager.findOne({
+    where: { id: invoice.id, tenantId: invoice.tenantId },
+  });
+  if (!saved) {
+    throw new InvoiceNotFoundError(invoice.id);
+  }
+  return this.toDomain(saved);
+}
+```
+
+### Patron de use case
+
+**Ordre obligatoire** :
+
+1. **Charger** (tenant-scopé) via le repository.
+2. **Muter** via l'agrégat (invariants + transitions + `record`).
+3. **`save`** l'entité.
+4. **Flush des événements dans `runInTransaction` — uniquement si l'agrégat émet des événements** : appeler `publishRecordedEvents(aggregate, domainEventPublisher)` sur l'**instance mutée** (car `save` renvoie une instance rehydratée au buffer vide). Un agrégat sans événement (ex. `Workflow`) s'arrête à l'étape 3.
+5. **Audit / effets de bord BullMQ hors transaction** (`auditGateway.emit`).
+
+```typescript
+// apps/api/src/core/application/domain-events/publish-recorded-events.ts
+import type { AggregateRoot } from '../../domain/aggregate-root';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
+
+/**
+ * Flushes the domain events recorded on an aggregate to the outbox publisher,
+ * preserving order. Framework-free so it can be called from any use case.
+ */
+export async function publishRecordedEvents(
+  aggregate: AggregateRoot,
+  publisher: DomainEventPublisher,
+): Promise<void> {
+  for (const event of aggregate.pullDomainEvents()) {
+    await publisher.publish(event);
+  }
+}
+```
+
+```typescript
+// apps/api/src/core/application/use-cases/create-invoice.use-case.ts (après)
+const invoice = await this.transactionManager.runInTransaction(async () => {
+  const entity = Invoice.register({
+    tenantId: input.tenantId,
+    amountCents: input.amountCents,
+    currency: input.currency ?? 'usd',
+    description: input.description ?? null,
+    customerEmail: input.customerEmail ?? null,
+  });
+
+  const saved = await this.invoiceRepository.save(entity);
+  // The events are recorded on `entity` (the mutated instance); `save`
+  // returns a freshly rehydrated instance whose event buffer is empty.
+  await publishRecordedEvents(entity, this.domainEventPublisher);
+  return saved;
+});
+
+// Audit is an asynchronous side effect (BullMQ queue) and stays outside the
+// SQL transaction.
+await this.auditGateway.emit({
+  tenantId: input.tenantId,
+  actorId: input.actorId,
+  action: 'CREATE',
+  resource: 'invoice',
+  payload: { invoiceId: invoice.id, amountCents: invoice.amountCents },
+});
+
+return invoice;
+```
+
+```typescript
+// apps/api/src/core/application/use-cases/toggle-workflow-status.use-case.ts (après)
+const workflow = await this.workflowRepository.findById({
+  tenantId: input.tenantId,
+  id: input.workflowId,
+});
+
+if (!workflow) {
+  throw new N8nWorkflowNotFoundError(input.workflowId);
+}
+
+workflow.toggle();
+const saved = await this.workflowRepository.save(workflow);
+
+await this.auditGateway.emit({
+  tenantId: input.tenantId,
+  actorId: input.actorId,
+  action: 'UPDATE',
+  resource: 'n8n_workflow',
+  payload: { workflowId: saved.id, isActive: saved.isActive },
+});
+
+return saved;
+```
+
+### Exemple AVANT / APRÈS
+
+#### Workflow (toggle)
+
+**AVANT — code historique (`git show f89d148`) à ne plus reproduire**
+
+```typescript
+// core/domain/workflow.entity.ts (anémique)
+import { TenantId } from './tenant.entity';
+
+export type WorkflowId = string;
+
+export class Workflow {
+  private constructor(
+    public readonly id: WorkflowId,
+    public readonly tenantId: TenantId,
+    public readonly name: string,
+    public readonly n8nWorkflowId: string,
+    public readonly webhookUrl: string,
+    public readonly eventType: string,
+    public readonly isActive: boolean,
+    public readonly createdAt: Date,
+    public readonly updatedAt: Date,
+  ) {}
+
+  static create(props: {
+    id: WorkflowId;
+    tenantId: TenantId;
+    name: string;
+    n8nWorkflowId: string;
+    webhookUrl: string;
+    eventType: string;
+    isActive?: boolean;
+    createdAt?: Date;
+    updatedAt?: Date;
+  }): Workflow {
+    const now = new Date();
+    return new Workflow(
+      props.id,
+      props.tenantId,
+      props.name,
+      props.n8nWorkflowId,
+      props.webhookUrl,
+      props.eventType,
+      props.isActive ?? true,
+      props.createdAt ?? now,
+      props.updatedAt ?? now,
+    );
+  }
+}
+```
+
+```typescript
+// infra/persistence/typeorm/workflow.repository.ts (logique métier dans le repo)
+async toggleActive(params: ToggleWorkflowParams): Promise<Workflow> {
+  try {
+    const existing = await this.repo.findOne({
+      where: { id: params.id, tenantId: params.tenantId },
+    });
+    if (!existing) {
+      throw new N8nWorkflowNotFoundError(params.id);
+    }
+
+    await this.repo.update(
+      { id: params.id, tenantId: params.tenantId },
+      { isActive: !existing.isActive },
+    );
+
+    const updated = await this.repo.findOne({
+      where: { id: params.id, tenantId: params.tenantId },
+    });
+    if (!updated) {
+      throw new N8nWorkflowNotFoundError(params.id);
+    }
+    return this.toDomain(updated);
+  } catch (error) {
+    throw this.mapReadError(error);
+  }
+}
+```
+
+```typescript
+// core/application/use-cases/toggle-workflow-status.use-case.ts (double chargement + appel au repo)
+const existing = await this.workflowRepository.findById({
+  tenantId: input.tenantId,
+  id: input.workflowId,
+});
+
+if (!existing) {
+  throw new N8nWorkflowNotFoundError(input.workflowId);
+}
+
+const workflow = await this.workflowRepository.toggleActive({
+  tenantId: input.tenantId,
+  id: input.workflowId,
+});
+```
+
+*Extrait simplifié du code historique pour la lisibilité.*
+
+**APRÈS — Workflow riche + `save`**
+
+```typescript
+// core/domain/workflow.entity.ts (riche)
+toggle(): void {
+  if (this.isActive) {
+    this.deactivate();
+  } else {
+    this.activate();
+  }
+}
+```
+
+```typescript
+// core/application/use-cases/toggle-workflow-status.use-case.ts (après)
+const workflow = await this.workflowRepository.findById({
+  tenantId: input.tenantId,
+  id: input.workflowId,
+});
+
+if (!workflow) {
+  throw new N8nWorkflowNotFoundError(input.workflowId);
+}
+
+workflow.toggle();
+const saved = await this.workflowRepository.save(workflow);
+// ...
+return saved;
+```
+
+#### Invoice (invariants + événements)
+
+**AVANT — code historique (`git show 956a62f^`) à ne plus reproduire**
+
+```typescript
+// core/domain/invoice.entity.ts (anémique)
+export class Invoice {
+  private constructor(
+    public readonly id: InvoiceId,
+    public readonly tenantId: TenantId,
+    public readonly stripeInvoiceId: string | null,
+    public readonly amountCents: number,
+    public readonly currency: string,
+    public readonly status: InvoiceStatus,
+    public readonly description: string | null,
+    public readonly customerEmail: string | null,
+    public readonly paidAt: Date | null,
+    public readonly createdAt: Date,
+    public readonly updatedAt: Date,
+  ) {}
+
+  static create(props: {
+    id: InvoiceId;
+    tenantId: TenantId;
+    amountCents: number;
+    currency?: string;
+    // ...
+  }): Invoice {
+    const now = new Date();
+    return new Invoice(
+      props.id,
+      props.tenantId,
+      props.stripeInvoiceId ?? null,
+      props.amountCents,
+      props.currency ?? 'usd',
+      props.status ?? InvoiceStatus.DRAFT,
+      props.description ?? null,
+      props.customerEmail ?? null,
+      props.paidAt ?? null,
+      props.createdAt ?? now,
+      props.updatedAt ?? now,
+    );
+  }
+}
+```
+
+**APRÈS — Invoice riche**
+
+```typescript
+// core/domain/invoice.entity.ts (extrait)
+static register(props: {
+  id?: InvoiceId;
+  tenantId: TenantId;
+  stripeInvoiceId?: string | null;
+  amountCents: number;
+  currency?: string;
+  // ...
+}): Invoice {
+  if (!Number.isInteger(props.amountCents) || props.amountCents <= 0) {
+    throw new DomainError(
+      'amountCents must be a positive integer',
+      'INVOICE.INVALID',
+    );
+  }
+
+  const invoice = Invoice.create({ ...props, id: props.id ?? randomUUID() });
+  invoice.record({
+    type: DOMAIN_EVENT_TYPES.INVOICE_CREATED,
+    tenantId: invoice.tenantId,
+    occurredAt: new Date().toISOString(),
+    payload: {
+      invoiceId: invoice.id,
+      amountCents: invoice.amountCents,
+      currency: invoice.currency,
+    },
+  });
+  return invoice;
+}
+
+markPaid(stripeInvoiceId: string, now: Date = new Date()): void {
+  if (this.status === InvoiceStatus.PAID) {
+    return;
+  }
+  this.status = InvoiceStatus.PAID;
+  this.stripeInvoiceId = stripeInvoiceId;
+  this.paidAt = now;
+  this.updatedAt = now;
+  this.record({
+    type: DOMAIN_EVENT_TYPES.INVOICE_PAID,
+    tenantId: this.tenantId,
+    occurredAt: now.toISOString(),
+    payload: { invoiceId: this.id, stripeInvoiceId },
+  });
+}
+```
+
+### Pièges fréquents
+
+- **Logique métier dans le repository** : déplacer les transitions/invariants vers l'entité.
+- **Événement publié « à la main » dans le use case** : utiliser `record` dans l'agrégat et `publishRecordedEvents` dans le use case.
+- **Appeler `pullDomainEvents()` sur la mauvaise instance** : appeler sur l'**instance mutée** (celle avant `save`), car `save` renvoie une instance rehydratée au buffer vide.
+- **`version` oublié dans le `WHERE` de l'update** : indispensable au versionnement optimiste et au fail-closed multi-tenant.
+- **Invariant non levé** : toujours vérifier montants/valeurs obligatoires (ex. montant ≤ 0 → `INVOICE.INVALID`).
+- **Événement sans `tenantId`** : chaque événement doit obligatoirement porter `tenantId`.
+- **`core/` qui importe un framework** : `AggregateRoot` et les entités riches restent **framework-free** (`core/` ne doit jamais importer NestJS, TypeORM, Mongoose, BullMQ, cache-manager).
+
+### Checklist « entité riche »
+
+- [ ] **Constructeur privé** et `extends AggregateRoot`.
+- [ ] **`static create()`** sans émission d'événement (réhydratation/création tolérante).
+- [ ] **Factory métier** si création métier (ex. `register`) avec émission d'événement.
+- [ ] **Invariants** levés dans le domaine (`DomainError` avec code stable).
+- [ ] **Transitions** idempotentes, `record(...)` si pertinent.
+- [ ] **`version`** présent et géré par `save`.
+- [ ] **Port** avec `save(entity): Promise<Entity>`.
+- [ ] **Use case** : charger (tenant-scopé) → muter → `save` → `publishRecordedEvents` dans `runInTransaction` → audit hors transaction.
+- [ ] **Tests** : invariants, transitions, idempotence.
+- [ ] **Réponse API projetée** : jamais exposer `version` ni `domainEvents`.

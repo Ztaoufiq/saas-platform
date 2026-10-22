@@ -25,6 +25,8 @@ common/              # filtres, guards, decorators transverses
 - **Isolation multi‑tenant** : tous les accès (lecture/écriture) sont filtrés par `tenantId`. Les écritures avec locking optimiste incluent `tenantId` dans les critères (fail‑closed).
 - **Frontière `core/`** : `AggregateRoot` et les entités riches restent **framework‑free** (aucune dépendance NestJS/TypeORM/Mongoose/BullMQ). |
 
+> Patron d'entité détaillé (comportements, invariants, événements, `save(entity)`, exemples avant/après) : `rules/conventions.md` §11.
+
 ### Règles impératives
 
 1. **Interdiction** : `core/` ne peut importer NestJS, TypeORM, Mongoose,

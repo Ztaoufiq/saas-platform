@@ -355,12 +355,12 @@ reste (via index), pas dans l'entité seule.
 
 ## 4. Documentation (RDM‑D1 → RDM‑D4)
 
-| Tâche | Fichier(s) | Contenu |
-|---|---|---|
-| **RDM‑D1** | `rules/architecture.md` | section « Rich Domain Model / DDD tactique » (agrégats, invariants, événements d'entité, frontière `core/`) |
-| **RDM‑D2** | `rules/conventions.md` | patron d'entité (comportement + invariants + événements) + exemples avant/après (Workflow) |
-| **RDM‑D3** | `context.md` + `cheatsheet.md` | mention du DDD tactique dans l'état/architecture |
-| **RDM‑D4** | **`skills/rich-domain-model/SKILL.md`** (Q2) | skill : DDD, Rich Domain Model, Aggregate, Value Object, Invariant, Domain Event |
+| Tâche | Fichier(s) | Contenu | État |
+|---|---|---|---|
+| **RDM‑D1** | `rules/architecture.md` | section « Rich Domain Model / DDD tactique » (agrégats, invariants, événements d'entité, frontière `core/`) | ✅ livré (2026-10-16) + renvoi croisé vers `conventions.md` §11 |
+| **RDM‑D2** | `rules/conventions.md` | patron d'entité (comportement + invariants + événements) + exemples avant/après (Workflow) | ✅ livré (2026-10-22) — §11 + §2 réaligné |
+| **RDM‑D3** | `context.md` + `cheatsheet.md` | mention du DDD tactique dans l'état/architecture | 🟡 partiel — `context.md` ✅, `cheatsheet.md` restant |
+| **RDM‑D4** | **`skills/rich-domain-model/SKILL.md`** (Q2) | skill : DDD, Rich Domain Model, Aggregate, Value Object, Invariant, Domain Event | ⬜ à faire |
 
 ---
 
