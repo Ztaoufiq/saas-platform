@@ -13,13 +13,14 @@ import {
 import type {
   RefreshTokenStore,
 } from '../src/core/application/ports/refresh-token.store';
+import { OAUTH_STATE_STORE } from '../src/core/application/ports/oauth-state.store';
 import { USER_REPOSITORY } from '../src/core/application/ports/user.repository';
 import type {
+  CountOwnersByTenantParams,
   CountUsersByTenantParams,
-  CreateUserParams,
+  DeleteUserParams,
   FindUserByEmailParams,
   FindUserParams,
-  UpdateUserRoleParams,
   UserRepository,
 } from '../src/core/application/ports/user.repository';
 import type { CursorPage, CursorParams } from '../src/core/application/ports/pagination';
@@ -27,6 +28,7 @@ import { RegisterUserUseCase } from '../src/core/application/use-cases/register-
 import { ResolveTenantUseCase } from '../src/core/application/use-cases/resolve-tenant.use-case';
 import { RotateRefreshTokenUseCase } from '../src/core/application/use-cases/rotate-refresh-token.use-case';
 import { User, UserRole } from '../src/core/domain/user.entity';
+import { ConflictError } from '../src/core/errors/domain-error';
 import { OAuth2Client } from '../src/infra/auth/oauth2.client';
 import { OAuthExchangeService } from '../src/infra/cache/oauth-exchange.service';
 import {
@@ -52,22 +54,9 @@ type JwtExpiresIn = NonNullable<JwtModuleOptions['signOptions']>['expiresIn'];
 class InMemoryUserRepository implements UserRepository {
   private readonly users = new Map<string, User>();
 
-  async create(params: CreateUserParams): Promise<User> {
-    const user = User.create({
-      id: `${params.tenantId}-${params.email}`,
-      tenantId: params.tenantId,
-      email: params.email,
-      displayName: params.displayName,
-      role: params.role,
-    });
-    this.users.set(user.id, user);
-    return user;
-  }
-
   async findById(params: FindUserParams): Promise<User | null> {
-    const user = this.users.get(params.id) ?? null;
-    if (!user || user.tenantId !== params.tenantId) return null;
-    return user;
+    const key = `${params.tenantId}:${params.id}`;
+    return this.users.get(key) ?? null;
   }
 
   async findByEmail(params: FindUserByEmailParams): Promise<User | null> {
@@ -79,10 +68,59 @@ class InMemoryUserRepository implements UserRepository {
     return null;
   }
 
+  async save(user: User): Promise<User> {
+    if (user.version === 0) {
+      const toSave = User.create({
+        id: user.id,
+        tenantId: user.tenantId,
+        email: user.email,
+        displayName: user.displayName,
+        role: user.role,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+        version: 1,
+      });
+      const key = `${toSave.tenantId}:${toSave.id}`;
+      this.users.set(key, toSave);
+      return toSave;
+    }
+    const key = `${user.tenantId}:${user.id}`;
+    const existing = this.users.get(key);
+    if (!existing || existing.version !== user.version) {
+      throw new ConflictError('USER', 'modification concurrente détectée');
+    }
+    const toSave = User.create({
+      id: user.id,
+      tenantId: user.tenantId,
+      email: user.email,
+      displayName: user.displayName,
+      role: user.role,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+      version: user.version + 1,
+    });
+    this.users.set(key, toSave);
+    return toSave;
+  }
+
   async countByTenant(params: CountUsersByTenantParams): Promise<number> {
     let count = 0;
     for (const user of this.users.values()) {
-      if (user.tenantId === params.tenantId) count += 1;
+      if (user.tenantId === params.tenantId) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  async countOwnersByTenant(
+    params: CountOwnersByTenantParams,
+  ): Promise<number> {
+    let count = 0;
+    for (const user of this.users.values()) {
+      if (user.tenantId === params.tenantId && user.role === UserRole.Owner) {
+        count += 1;
+      }
     }
     return count;
   }
@@ -91,30 +129,15 @@ class InMemoryUserRepository implements UserRepository {
     const items = [...this.users.values()].filter(
       (user) => user.tenantId === params.tenantId,
     );
-    return { items, nextCursor: null };
+    items.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const limit = Math.min(Math.max(params.limit, 1), 100);
+    const page = items.slice(0, limit);
+    return { items: page, nextCursor: null };
   }
 
-  async updateRole(params: UpdateUserRoleParams): Promise<User | null> {
-    const user = await this.findById({
-      tenantId: params.tenantId,
-      id: params.id,
-    });
-    if (!user) return null;
-    const updated = User.create({
-      id: user.id,
-      tenantId: user.tenantId,
-      email: user.email,
-      displayName: user.displayName,
-      role: params.role,
-      createdAt: user.createdAt,
-    });
-    this.users.set(updated.id, updated);
-    return updated;
-  }
-
-  async delete(params: FindUserParams): Promise<void> {
-    const user = await this.findById(params);
-    if (user) this.users.delete(user.id);
+  async delete(params: DeleteUserParams): Promise<void> {
+    const key = `${params.tenantId}:${params.id}`;
+    this.users.delete(key);
   }
 }
 
@@ -152,6 +175,10 @@ describe('Auth refresh token rotation (e2e)', () => {
         OAuthExchangeService,
         { provide: REFRESH_TOKEN_STORE, useClass: RedisRefreshTokenStore },
         {
+          provide: OAUTH_STATE_STORE,
+          useValue: { save: jest.fn(), consume: jest.fn() },
+        },
+        {
           provide: OAuth2Client,
           useValue: {
             getAuthorizationUrl: jest.fn(),
@@ -181,12 +208,14 @@ describe('Auth refresh token rotation (e2e)', () => {
     refreshTokenStore = moduleRef.get(REFRESH_TOKEN_STORE);
     userRepository = moduleRef.get(USER_REPOSITORY);
 
-    await userRepository.create({
+    const user = User.register({
+      id: USER_ID,
       tenantId: TENANT_ID,
       email: 'john@acme.test',
       displayName: 'John Doe',
       role: UserRole.Member,
     });
+    await userRepository.save(user);
   });
 
   afterAll(async () => {
@@ -242,11 +271,16 @@ describe('Auth refresh token rotation (e2e)', () => {
   it('retourne les claims frais après changement de rôle', async () => {
     const initial = await issueInitialPair();
 
-    await userRepository.updateRole({
+    const promoted = await userRepository.findById({
       tenantId: TENANT_ID,
       id: USER_ID,
-      role: UserRole.Admin,
     });
+    if (!promoted) {
+      throw new Error('user fixture not found');
+    }
+    promoted.role = UserRole.Admin;
+    promoted.updatedAt = new Date();
+    await userRepository.save(promoted);
 
     const res = await request(app.getHttpServer())
       .post('/api/v1/auth/refresh')
@@ -255,11 +289,16 @@ describe('Auth refresh token rotation (e2e)', () => {
     expect(res.status).toBe(200);
     expect(res.body.user.role).toBe('admin');
 
-    await userRepository.updateRole({
+    const demoted = await userRepository.findById({
       tenantId: TENANT_ID,
       id: USER_ID,
-      role: UserRole.Member,
     });
+    if (!demoted) {
+      throw new Error('user fixture not found');
+    }
+    demoted.role = UserRole.Member;
+    demoted.updatedAt = new Date();
+    await userRepository.save(demoted);
   });
 
   it('rejette un refresh token inconnu (401)', async () => {

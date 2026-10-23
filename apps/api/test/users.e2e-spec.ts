@@ -40,6 +40,12 @@ async function waitForCompletedJobCount(
   );
 }
 
+function expectNoInternalFields(body: Record<string, unknown>): void {
+  expect(body).not.toHaveProperty('version');
+  expect(body).not.toHaveProperty('updatedAt');
+  expect(body).not.toHaveProperty('domainEvents');
+}
+
 describe('Users e2e (members management)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -181,6 +187,9 @@ describe('Users e2e (members management)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.items).toHaveLength(3);
+    for (const item of res.body.items) {
+      expectNoInternalFields(item as Record<string, unknown>);
+    }
     const emails = res.body.items.map((user: { email: string }) => user.email);
     expect(emails).toEqual(
       expect.arrayContaining([ownerA.email, adminA.email, memberA.email]),
@@ -197,6 +206,7 @@ describe('Users e2e (members management)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: memberA.id, role: 'admin' });
+    expectNoInternalFields(res.body as Record<string, unknown>);
   });
 
   it('modifie le rôle d’un membre (200 PATCH) quand l’acteur est admin', async () => {
@@ -208,6 +218,30 @@ describe('Users e2e (members management)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: memberA.id, role: 'member' });
+  });
+
+  it('PATCH avec le même rôle est idempotent (aucune nouvelle version)', async () => {
+    const usersRepo = dataSource.getRepository(UserEntity);
+    const before = await usersRepo.findOneByOrFail({
+      id: memberA.id,
+      tenantId: tenantAId,
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/api/v1/users/${memberA.id}`)
+      .set('Authorization', `Bearer ${tokenOwnerA}`)
+      .set('x-tenant-id', tenantAId)
+      .send({ role: 'member' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: memberA.id, role: 'member' });
+
+    const after = await usersRepo.findOneByOrFail({
+      id: memberA.id,
+      tenantId: tenantAId,
+    });
+    expect(after.version).toBe(before.version);
+    expect(after.updatedAt).toEqual(before.updatedAt);
   });
 
   it('refuse qu’un admin attribue le rôle owner à un membre (403)', async () => {
@@ -368,6 +402,7 @@ describe('Users e2e (members management)', () => {
       email: memberA.email,
       role: 'member',
     });
+    expectNoInternalFields(res.body as Record<string, unknown>);
 
     await waitForCompletedJobCount(
       emailQueue,

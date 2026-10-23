@@ -23,6 +23,7 @@ import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator'
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { ListUsersQueryDto } from './dto/list-users-query.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
+import { toUserResponseDto } from './dto/user-response.mapper';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -42,29 +43,34 @@ export class UsersController {
   }
 
   @Get()
-  list(
+  async list(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListUsersQueryDto,
   ) {
-    return this.listUsers.execute({
+    const page = await this.listUsers.execute({
       tenantId: user.tenantId,
       limit: query.limit ?? 20,
       cursor: query.cursor ?? null,
     });
+    return {
+      items: page.items.map((item) => toUserResponseDto(item)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Patch(':id')
-  updateRole(
+  async updateRole(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUserRoleDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.updateUserRole.execute({
+    const updated = await this.updateUserRole.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       userId: id,
       role: dto.role,
     });
+    return toUserResponseDto(updated);
   }
 
   @Delete(':id')
@@ -82,15 +88,16 @@ export class UsersController {
 
   @Post(':id/invite')
   @HttpCode(HttpStatus.OK)
-  invite(
+  async invite(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.inviteMember.execute({
+    const invited = await this.inviteMember.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       userId: id,
       invitedByEmail: user.email,
     });
+    return toUserResponseDto(invited);
   }
 }
