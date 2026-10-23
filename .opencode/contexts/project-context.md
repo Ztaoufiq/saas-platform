@@ -9,7 +9,9 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 
 - **Tenants** : création et résolution d'un tenant (par `id` ou `slug`).
 - **Utilisateurs** : membres d'un tenant, avec un rôle
-  (`owner`, `admin`, `member`).
+  (`owner`, `admin`, `member`). RBAC porté par l'agrégat `User`
+  (`changeRoleBy`, `assertCanBeRemovedBy`/`assertCanBeInvitedBy`) ; invariant
+  **au moins un owner par tenant** (Domain Service `UserRolePolicy`).
 - **Authentification** : OAuth2 externe + JWT ; le `tenantId` est embarqué
   dans le JWT et vérifié par `TenantGuard` (logique partagée dans
   `packages/shared-auth`) ; refresh token rotation one-time (opaque, SHA-256).
@@ -41,6 +43,7 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 - Un slug de tenant est unique.
 - Un utilisateur appartient à un seul tenant (email unique par tenant).
 - Un slug de projet est unique **par tenant**.
+- Un tenant conserve **au moins un owner** (invariant `UserRolePolicy`).
 - L'isolation inter-tenants est une exigence de sécurité non négociable
   (filtrage `tenantId` obligatoire dans tous les repositories).
 

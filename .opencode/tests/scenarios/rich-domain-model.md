@@ -146,13 +146,50 @@
 - Transitions Stripe **idempotentes** : un rejeu ne ré-émet pas d'événement
   (mais `save` est appelé) ; le renouvellement (périodes modifiées) émet.
 
+### `User` (RDM-6)
+
+19. Vérifier l'agrégat `User extends AggregateRoot` :
+    - `create()` réhydrate sans émettre d'événement (`version=0` par défaut,
+      `updatedAt` défaut `createdAt`, `id` généré si absent) ;
+    - `register()` émet `user.registered` avec le payload exact
+      `{ userId, email, role }` ;
+    - `changeRoleBy()` applique le RBAC (owner/admin, pas soi-même, admin ne
+      touche ni un owner ni n'attribue `owner`), est **idempotent** (même rôle
+      → aucun bump `updatedAt`) ;
+    - `assertCanBeRemovedBy` / `assertCanBeInvitedBy` conservent les messages
+      FR historiques et le code `User.FORBIDDEN`.
+20. Vérifier `UserRolePolicy` : `resolveRegistrationRole(0) = owner`, sinon
+    `member` ; `assertCanDemote` / `assertCanRemove` refusent le dernier owner
+    (« Impossible de retirer le dernier owner du tenant »), autorisent dès
+    2 owners et pour une cible non owner.
+21. Vérifier le repository `TypeOrmUserRepository` :
+    - `save()` insert si `version === 0` (écrit `version 1`), sinon
+      `UPDATE ... WHERE id + tenantId + version` + `version + 1` ; `affected
+      === 0` → `ConflictError('USER', 'modification concurrente détectée')`
+      (aucun identifiant dans le message) ; reload tenant-scopé absent →
+      `NotFoundError` ;
+    - `findById`, `findByEmail`, `delete`, `countByTenant`,
+      `countOwnersByTenant` filtrent par `tenantId`.
+22. Vérifier les use cases : `RegisterUserUseCase` (1er user owner, suivants
+    member, email existant → retour sans `save` ni événement, flush outbox dans
+    `runInTransaction`) ; `UpdateUserRoleUseCase` (charger → muter → `save`,
+    même rôle → pas de `save`, dernier owner → `User.FORBIDDEN`) ;
+    `RemoveUserUseCase` (dernier owner → refus) ; `InviteMemberUseCase`.
+23. Vérifier la projection HTTP : `toUserResponseDto` et les routes
+    `GET /users`, `PATCH /users/:id`, `POST /users/:id/invite` n'exposent
+    jamais `version`, `updatedAt` ni `domainEvents`.
+24. Appliquer la migration `AddUserVersionAndUpdatedAt1700000000011`
+    (`users.version` défaut `1`, `users.updatedAt` défaut `now()`), `down`
+    supprimant les colonnes en ordre inverse.
+
 ## Commandes
 
 ```bash
 npm run typecheck -w @saas/api
 npm run lint -w @saas/api
 npm test -w @saas/api
-node apps/api/scripts/migrate.js run          # puis 1700000000008, 1700000000009, 1700000000010
+node apps/api/scripts/migrate.js run          # puis 1700000000008 … 1700000000011
+cd apps/api && npx jest --config ./test/jest-e2e.json test/users.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/n8n.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/outbox.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/invoices.e2e-spec.ts

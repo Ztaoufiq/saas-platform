@@ -16,7 +16,7 @@ common/              # filtres, guards, decorators transverses
 
 ## Rich Domain Model / DDD tactique
 
-À compter des étapes **RDM-3/RDM-7/RDM-10**, l'API migre progressivement vers un **Rich Domain Model** :
+À compter des étapes **RDM-3/RDM-7/RDM-10/RDM-6**, l'API migre progressivement vers un **Rich Domain Model** (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`, `User`) :
 
 - **`AggregateRoot`** (`core/domain/aggregate-root.ts`) — base framework-free pour les agrégats. `record(event: DomainEvent)` collecte les événements d'entité ; `pullDomainEvents()` les retourne et vide le buffer (le flush est effectué par la couche application dans `runInTransaction`).
 - **Entités riches** : les invariants et transitions d'état sont portés par l'entité (comportements explicites). `static create()` reste utilisé pour la réhydratation/création (sans émission d'événement) ; seules les méthodes de transition pertinentes émettent des événements via l'agrégat.

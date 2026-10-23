@@ -9,7 +9,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `infra/` (adaptateurs) et `modules/` (composition root NestJS). Migration progressive
   vers un **Rich Domain Model** (DDD tactique) : `AggregateRoot`, entités riches
   avec comportements + invariants, pattern `save(entity)`, versionnement optimiste
-  tenant‑scoped (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`).
+  tenant‑scoped (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`, `User`).
 - **Service de recherche** : workspace `apps/search` (NestJS) — indexeur
   Elasticsearch (prod : OpenSearch AWS), consomme la file BullMQ `search`
   (fan-out outbox best-effort) ; l'indexeur n'est jamais pointé par le trafic
@@ -31,7 +31,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel (2026-10-17)
+## État actuel (2026-10-23)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
@@ -56,7 +56,13 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   (400 sinon).
 - **Tenants** (`tenants`) : création, résolution par `id`/`slug` (slug unique).
 - **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
-  remove/invite.
+  remove/invite. **Agrégat riche** `User extends AggregateRoot` : `register()`
+  émet `user.registered` ; RBAC porté par l'entité
+  (`assertCanChangeRoleBy`/`assertCanBeRemovedBy`/`assertCanBeInvitedBy`,
+  `changeRoleBy` idempotent) ; **Domain Service** `UserRolePolicy` pour
+  l'invariant **≥ 1 owner par tenant** ; port `save(entity)` optimiste
+  `USER.CONFLICT` + `countOwnersByTenant` ; réponses **projetées**
+  (`toUserResponseDto`, jamais `version`/`updatedAt`/`domainEvents`).
 - **Projects** (`projects`) : CRUD, slug unique par tenant, audit.
 - **Facturation** (`billing`) : agrégats riches `Invoice`/`Subscription`
   (`extends AggregateRoot`) — `register`/`markPaid`/`markFailed`/`cancel` et
@@ -157,7 +163,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 81 suites / 468 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 87 suites / 518 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés

@@ -109,6 +109,27 @@ cd apps/web && npm test
 
 ---
 
+## Rich Domain Model (DDD tactique) — en bref
+
+Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
+`OutboxEntry`, `Invoice`, `Subscription`, `User`.
+
+| Point | Règle |
+|-------|-------|
+| Agrégat | `extends AggregateRoot` (`core/domain/aggregate-root.ts`), **constructeur privé** |
+| Réhydratation | `static create()` — **aucun** événement, `id?`/`version` tolérants |
+| Création métier | factory `register()`/`open()`/`subscribe()` — **seule** à émettre l'événement de création |
+| Transitions | méthodes d'entité **idempotentes** (no-op si état inchangé, pas de bump `updatedAt`) |
+| Invariants | `DomainError` à code stable (`INVOICE.INVALID`, `USER.CONFLICT`…), RBAC dans l'entité |
+| Invariants multi-entités | **Domain Service** pur (ex. `UserRolePolicy` ≥ 1 owner/tenant), le use case charge le compteur |
+| Repository | `save(entity): Promise<Entity>` — insert si `version===0`, sinon `UPDATE WHERE {id, tenantId, version}` + `version+1`, `affected===0` → `ConflictError` |
+| Use case | charger (tenant-scoped) → muter via l'agrégat → `save` → `publishRecordedEvents(instanceMutée)` **dans** `runInTransaction` → audit BullMQ **hors** transaction |
+| Réponses HTTP | **projetées** (`toUserResponseDto`…) : jamais `version`/`updatedAt`/`domainEvents` |
+
+> `core/` reste **framework-free** : aucun import NestJS/TypeORM/Mongoose/BullMQ.
+
+---
+
 ## Nommage rapide
 
 | Élément | Convention | Exemple |
@@ -201,6 +222,8 @@ cd apps/web && npm test
 | `apps/api/src/infra/outbox/outbox-relay.processor.ts` | Relay outbox (queue `outbox`, `FOR UPDATE SKIP LOCKED`, fan-out) |
 | `apps/api/src/core/domain/domain-event.ts` | Catalogue `DOMAIN_EVENT_TYPES` (5 événements) |
 | `apps/api/src/core/domain/outbox-entry.entity.ts` | Entité `OutboxEntry` (PostgreSQL) |
+| `apps/api/src/core/domain/aggregate-root.ts` | Socle DDD (`record`/`pullDomainEvents`) — Rich Domain Model |
+| `.opencode/rules/conventions.md` §11 | Patron d'entité riche (comportements, invariants, `save(entity)`, exemples avant/après) |
 | `apps/api/src/core/application/ports/correlation-context.ts` | Port `CorrelationContext` (framework-free) — ID de corrélation distribué |
 | `apps/api/src/infra/correlation/correlation.module.ts` | Module global de corrélation (ALS) |
 | `apps/api/src/infra/workers/worker.module.ts` | `WorkerModule` — consume audit + email en process dédié |
