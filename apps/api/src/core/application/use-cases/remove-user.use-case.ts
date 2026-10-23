@@ -1,4 +1,5 @@
 import { UserRole } from '../../domain/user.entity';
+import { UserRolePolicy } from '../../domain/user-role-policy';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
 import type { AuditGateway } from '../ports/audit-gateway';
 import type { UserRepository } from '../ports/user.repository';
@@ -22,13 +23,6 @@ export class RemoveUserUseCase {
       throw new ForbiddenError('User', 'Acteur introuvable');
     }
 
-    if (actor.role !== UserRole.Owner && actor.role !== UserRole.Admin) {
-      throw new ForbiddenError(
-        'User',
-        'Seul un owner ou un admin peut retirer des membres',
-      );
-    }
-
     const target = await this.userRepository.findById({
       tenantId: input.tenantId,
       id: input.userId,
@@ -37,12 +31,13 @@ export class RemoveUserUseCase {
       throw new NotFoundError('User', input.userId);
     }
 
-    if (input.actorId === input.userId) {
-      throw new ForbiddenError('User', 'Impossible de se retirer soi-même');
-    }
+    target.assertCanBeRemovedBy(actor);
 
-    if (target.role === UserRole.Owner && actor.role !== UserRole.Owner) {
-      throw new ForbiddenError('User', 'Un admin ne peut pas retirer un owner');
+    if (target.role === UserRole.Owner) {
+      const ownerCount = await this.userRepository.countOwnersByTenant({
+        tenantId: input.tenantId,
+      });
+      UserRolePolicy.assertCanRemove(target.role, ownerCount);
     }
 
     await this.userRepository.delete({

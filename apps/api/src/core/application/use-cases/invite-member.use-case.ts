@@ -1,8 +1,8 @@
-import { User, UserRole } from '../../domain/user.entity';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
 import type { AuditGateway } from '../ports/audit-gateway';
 import type { EmailQueue } from '../ports/email-queue';
 import type { UserRepository } from '../ports/user.repository';
+import { User } from '../../domain/user.entity';
 
 export class InviteMemberUseCase {
   constructor(
@@ -25,13 +25,6 @@ export class InviteMemberUseCase {
       throw new ForbiddenError('User', 'Acteur introuvable');
     }
 
-    if (actor.role !== UserRole.Owner && actor.role !== UserRole.Admin) {
-      throw new ForbiddenError(
-        'User',
-        'Seul un owner ou un admin peut inviter des membres',
-      );
-    }
-
     const target = await this.userRepository.findById({
       tenantId: input.tenantId,
       id: input.userId,
@@ -40,12 +33,7 @@ export class InviteMemberUseCase {
       throw new NotFoundError('User', input.userId);
     }
 
-    if (input.actorId === input.userId) {
-      throw new ForbiddenError(
-        'User',
-        "Impossible de s'envoyer une invitation à soi-même",
-      );
-    }
+    target.assertCanBeInvitedBy(actor);
 
     await this.emailQueue.enqueue({
       to: target.email,

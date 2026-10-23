@@ -8,54 +8,51 @@ describe('UpdateUserRoleUseCase', () => {
   const repo: UserRepository = {
     findById: jest.fn(),
     findByEmail: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     countByTenant: jest.fn(),
+    countOwnersByTenant: jest.fn(),
     list: jest.fn(),
-    updateRole: jest.fn(),
     delete: jest.fn(),
   };
   const auditGateway: AuditGateway = { emit: jest.fn() };
 
   const useCase = new UpdateUserRoleUseCase(repo, auditGateway);
 
-  const owner = User.create({
-    id: 'owner-1',
-    tenantId: 'tenant-a',
-    email: 'owner@acme.test',
-    displayName: 'Owner',
-    role: UserRole.Owner,
-  });
-  const admin = User.create({
-    id: 'admin-1',
-    tenantId: 'tenant-a',
-    email: 'admin@acme.test',
-    displayName: 'Admin',
-    role: UserRole.Admin,
-  });
-  const member = User.create({
-    id: 'member-1',
-    tenantId: 'tenant-a',
-    email: 'member@acme.test',
-    displayName: 'Member',
-    role: UserRole.Member,
-  });
+  let owner: User;
+  let admin: User;
+  let member: User;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Fresh fixtures per test: changeRoleBy mutates the target in place.
+    owner = User.create({
+      id: 'owner-1',
+      tenantId: 'tenant-a',
+      email: 'owner@acme.test',
+      displayName: 'Owner',
+      role: UserRole.Owner,
+    });
+    admin = User.create({
+      id: 'admin-1',
+      tenantId: 'tenant-a',
+      email: 'admin@acme.test',
+      displayName: 'Admin',
+      role: UserRole.Admin,
+    });
+    member = User.create({
+      id: 'member-1',
+      tenantId: 'tenant-a',
+      email: 'member@acme.test',
+      displayName: 'Member',
+      role: UserRole.Member,
+    });
   });
 
   it('re-lit l’acteur depuis le repository puis modifie le rôle d’un membre quand l’acteur est owner', async () => {
     (repo.findById as jest.Mock)
       .mockResolvedValueOnce(owner)
       .mockResolvedValueOnce(member);
-    const updated = User.create({
-      id: member.id,
-      tenantId: member.tenantId,
-      email: member.email,
-      displayName: member.displayName,
-      role: UserRole.Admin,
-    });
-    (repo.updateRole as jest.Mock).mockResolvedValue(updated);
+    (repo.save as jest.Mock).mockImplementation(async (u) => u);
 
     const result = await useCase.execute({
       tenantId: 'tenant-a',
@@ -64,7 +61,7 @@ describe('UpdateUserRoleUseCase', () => {
       role: UserRole.Admin,
     });
 
-    expect(result).toBe(updated);
+    expect(result.role).toBe(UserRole.Admin);
     expect(repo.findById).toHaveBeenNthCalledWith(1, {
       tenantId: 'tenant-a',
       id: owner.id,
@@ -73,11 +70,7 @@ describe('UpdateUserRoleUseCase', () => {
       tenantId: 'tenant-a',
       id: member.id,
     });
-    expect(repo.updateRole).toHaveBeenCalledWith({
-      tenantId: 'tenant-a',
-      id: member.id,
-      role: UserRole.Admin,
-    });
+    expect(repo.save).toHaveBeenCalled();
     expect(auditGateway.emit).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       actorId: owner.id,
@@ -91,16 +84,17 @@ describe('UpdateUserRoleUseCase', () => {
     (repo.findById as jest.Mock)
       .mockResolvedValueOnce(admin)
       .mockResolvedValueOnce(member);
-    (repo.updateRole as jest.Mock).mockResolvedValue(member);
+    (repo.save as jest.Mock).mockImplementation(async (u) => u);
 
-    await expect(
-      useCase.execute({
-        tenantId: 'tenant-a',
-        actorId: admin.id,
-        userId: member.id,
-        role: UserRole.Member,
-      }),
-    ).resolves.toBe(member);
+    const result = await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: admin.id,
+      userId: member.id,
+      role: UserRole.Admin,
+    });
+
+    expect(result.role).toBe(UserRole.Admin);
+    expect(repo.save).toHaveBeenCalledTimes(1);
   });
 
   it('lève ForbiddenError si l’acteur est introuvable', async () => {
@@ -114,11 +108,13 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Admin,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('lève ForbiddenError si l’acteur n’est ni owner ni admin', async () => {
-    (repo.findById as jest.Mock).mockResolvedValue(member);
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(member)
+      .mockResolvedValueOnce(member);
 
     await expect(
       useCase.execute({
@@ -128,8 +124,7 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Admin,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.findById).toHaveBeenCalledTimes(1);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('lève NotFoundError si la cible est introuvable dans le tenant', async () => {
@@ -145,11 +140,13 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Admin,
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('lève ForbiddenError si l’acteur modifie son propre rôle', async () => {
-    (repo.findById as jest.Mock).mockResolvedValue(owner);
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(owner);
 
     await expect(
       useCase.execute({
@@ -159,8 +156,7 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Member,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.findById).toHaveBeenCalledTimes(1);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('lève ForbiddenError si un admin modifie un owner', async () => {
@@ -176,7 +172,7 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Member,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('lève ForbiddenError si un admin attribue le rôle owner à un membre', async () => {
@@ -192,14 +188,106 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Owner,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.updateRole).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('lève NotFoundError si updateRole retourne null', async () => {
+  it('refuse de rétrograder le dernier owner du tenant', async () => {
+    const otherOwner = User.create({
+      id: 'owner-2',
+      tenantId: 'tenant-a',
+      email: 'owner2@acme.test',
+      displayName: 'Owner 2',
+      role: UserRole.Owner,
+    });
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(otherOwner);
+    (repo.countOwnersByTenant as jest.Mock).mockResolvedValue(1);
+
+    const promise = useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: otherOwner.id,
+      role: UserRole.Member,
+    });
+
+    await expect(promise).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(promise).rejects.toThrow(
+      'Impossible de retirer le dernier owner du tenant',
+    );
+    expect(repo.countOwnersByTenant).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+    });
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(auditGateway.emit).not.toHaveBeenCalled();
+  });
+
+  it('autorise la rétrogradation d’un owner quand un autre owner subsiste', async () => {
+    const otherOwner = User.create({
+      id: 'owner-2',
+      tenantId: 'tenant-a',
+      email: 'owner2@acme.test',
+      displayName: 'Owner 2',
+      role: UserRole.Owner,
+    });
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(otherOwner);
+    (repo.countOwnersByTenant as jest.Mock).mockResolvedValue(2);
+    (repo.save as jest.Mock).mockImplementation(async (u) => u);
+
+    const result = await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: otherOwner.id,
+      role: UserRole.Admin,
+    });
+
+    expect(result.role).toBe(UserRole.Admin);
+    expect(repo.countOwnersByTenant).toHaveBeenCalledTimes(1);
+    expect(repo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne compte pas les owners quand la cible n’est pas owner', async () => {
     (repo.findById as jest.Mock)
       .mockResolvedValueOnce(owner)
       .mockResolvedValueOnce(member);
-    (repo.updateRole as jest.Mock).mockResolvedValue(null);
+    (repo.save as jest.Mock).mockImplementation(async (u) => u);
+
+    await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: member.id,
+      role: UserRole.Admin,
+    });
+
+    expect(repo.countOwnersByTenant).not.toHaveBeenCalled();
+  });
+
+  it('est idempotent : même rôle → aucun save mais audit conservé', async () => {
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(member);
+
+    const result = await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: member.id,
+      role: UserRole.Member,
+    });
+
+    expect(result).toBe(member);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(auditGateway.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('propage NotFoundError si la persistance ne retrouve plus la cible', async () => {
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(member);
+    (repo.save as jest.Mock).mockRejectedValue(
+      new NotFoundError('User', member.id),
+    );
 
     await expect(
       useCase.execute({
@@ -209,10 +297,6 @@ describe('UpdateUserRoleUseCase', () => {
         role: UserRole.Admin,
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.updateRole).toHaveBeenCalledWith({
-      tenantId: 'tenant-a',
-      id: member.id,
-      role: UserRole.Admin,
-    });
+    expect(repo.save).toHaveBeenCalled();
   });
 });

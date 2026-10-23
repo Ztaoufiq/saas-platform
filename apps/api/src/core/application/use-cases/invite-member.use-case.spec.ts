@@ -9,10 +9,10 @@ describe('InviteMemberUseCase', () => {
   const repo: UserRepository = {
     findById: jest.fn(),
     findByEmail: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     countByTenant: jest.fn(),
+    countOwnersByTenant: jest.fn(),
     list: jest.fn(),
-    updateRole: jest.fn(),
     delete: jest.fn(),
   };
   const emailQueue: EmailQueue = { enqueue: jest.fn() };
@@ -114,7 +114,9 @@ describe('InviteMemberUseCase', () => {
   });
 
   it('lève ForbiddenError si l’acteur n’est ni owner ni admin', async () => {
-    (repo.findById as jest.Mock).mockResolvedValue(member);
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(member)
+      .mockResolvedValueOnce(member);
 
     await expect(
       useCase.execute({
@@ -124,7 +126,6 @@ describe('InviteMemberUseCase', () => {
         invitedByEmail: member.email,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.findById).toHaveBeenCalledTimes(1);
     expect(emailQueue.enqueue).not.toHaveBeenCalled();
   });
 

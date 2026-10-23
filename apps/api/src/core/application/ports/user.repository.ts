@@ -1,4 +1,4 @@
-import { User, UserRole } from '../../domain/user.entity';
+import type { User } from '../../domain/user.entity';
 import type { CursorPage, CursorParams } from './pagination';
 
 export interface FindUserParams {
@@ -11,21 +11,12 @@ export interface FindUserByEmailParams {
   email: string;
 }
 
-export interface CreateUserParams {
-  tenantId: string;
-  email: string;
-  displayName: string;
-  role: UserRole;
-}
-
 export interface CountUsersByTenantParams {
   tenantId: string;
 }
 
-export interface UpdateUserRoleParams {
+export interface CountOwnersByTenantParams {
   tenantId: string;
-  id: string;
-  role: UserRole;
 }
 
 export interface DeleteUserParams {
@@ -36,10 +27,10 @@ export interface DeleteUserParams {
 export interface UserRepository {
   findById(params: FindUserParams): Promise<User | null>;
   findByEmail(params: FindUserByEmailParams): Promise<User | null>;
-  create(params: CreateUserParams): Promise<User>;
+  save(user: User): Promise<User>;
   countByTenant(params: CountUsersByTenantParams): Promise<number>;
+  countOwnersByTenant(params: CountOwnersByTenantParams): Promise<number>;
   list(params: CursorParams): Promise<CursorPage<User>>;
-  updateRole(params: UpdateUserRoleParams): Promise<User | null>;
   delete(params: DeleteUserParams): Promise<void>;
 }
 

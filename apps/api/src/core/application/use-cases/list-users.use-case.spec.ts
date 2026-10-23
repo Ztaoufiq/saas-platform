@@ -6,10 +6,10 @@ describe('ListUsersUseCase', () => {
   const repo: UserRepository = {
     findById: jest.fn(),
     findByEmail: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     countByTenant: jest.fn(),
+    countOwnersByTenant: jest.fn(),
     list: jest.fn(),
-    updateRole: jest.fn(),
     delete: jest.fn(),
   };
 

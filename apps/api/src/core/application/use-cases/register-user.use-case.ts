@@ -1,9 +1,8 @@
 import { NotFoundError } from '../../errors/domain-error';
-import { User, UserRole } from '../../domain/user.entity';
-import {
-  DOMAIN_EVENT_TYPES,
-  type DomainEventPublisher,
-} from '../ports/domain-event-publisher';
+import { User } from '../../domain/user.entity';
+import { UserRolePolicy } from '../../domain/user-role-policy';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
 import type { TenantRepository } from '../ports/tenant.repository';
 import type { TransactionManager } from '../ports/transaction-manager';
 import type { UserRepository } from '../ports/user.repository';
@@ -41,21 +40,16 @@ export class RegisterUserUseCase {
     });
 
     return this.transactionManager.runInTransaction(async () => {
-      const user = await this.userRepository.create({
+      const user = User.register({
         tenantId: input.tenantId,
         email: input.email,
         displayName: input.displayName,
-        role: count === 0 ? UserRole.Owner : UserRole.Member,
+        role: UserRolePolicy.resolveRegistrationRole(count),
       });
 
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.USER_REGISTERED,
-        tenantId: input.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: { userId: user.id, email: user.email, role: user.role },
-      });
-
-      return user;
+      const saved = await this.userRepository.save(user);
+      await publishRecordedEvents(user, this.domainEventPublisher);
+      return saved;
     });
   }
 }

@@ -8,10 +8,10 @@ describe('RemoveUserUseCase', () => {
   const repo: UserRepository = {
     findById: jest.fn(),
     findByEmail: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     countByTenant: jest.fn(),
+    countOwnersByTenant: jest.fn(),
     list: jest.fn(),
-    updateRole: jest.fn(),
     delete: jest.fn(),
   };
   const auditGateway: AuditGateway = { emit: jest.fn() };
@@ -104,7 +104,9 @@ describe('RemoveUserUseCase', () => {
   });
 
   it('lève ForbiddenError si l’acteur n’est ni owner ni admin', async () => {
-    (repo.findById as jest.Mock).mockResolvedValue(member);
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(member)
+      .mockResolvedValueOnce(member);
 
     await expect(
       useCase.execute({
@@ -113,7 +115,6 @@ describe('RemoveUserUseCase', () => {
         userId: member.id,
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    expect(repo.findById).toHaveBeenCalledTimes(1);
     expect(repo.delete).not.toHaveBeenCalled();
   });
 
@@ -133,7 +134,9 @@ describe('RemoveUserUseCase', () => {
   });
 
   it('lève ForbiddenError si l’acteur tente de se retirer lui-même', async () => {
-    (repo.findById as jest.Mock).mockResolvedValue(owner);
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(owner);
 
     await expect(
       useCase.execute({
@@ -143,6 +146,77 @@ describe('RemoveUserUseCase', () => {
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('refuse de retirer le dernier owner du tenant', async () => {
+    const otherOwner = User.create({
+      id: 'owner-2',
+      tenantId: 'tenant-a',
+      email: 'owner2@acme.test',
+      displayName: 'Owner 2',
+      role: UserRole.Owner,
+    });
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(otherOwner);
+    (repo.countOwnersByTenant as jest.Mock).mockResolvedValue(1);
+
+    const promise = useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: otherOwner.id,
+    });
+
+    await expect(promise).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(promise).rejects.toThrow(
+      'Impossible de retirer le dernier owner du tenant',
+    );
+    expect(repo.countOwnersByTenant).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+    });
+    expect(repo.delete).not.toHaveBeenCalled();
+    expect(auditGateway.emit).not.toHaveBeenCalled();
+  });
+
+  it('autorise le retrait d’un owner quand un autre owner subsiste', async () => {
+    const otherOwner = User.create({
+      id: 'owner-2',
+      tenantId: 'tenant-a',
+      email: 'owner2@acme.test',
+      displayName: 'Owner 2',
+      role: UserRole.Owner,
+    });
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(otherOwner);
+    (repo.countOwnersByTenant as jest.Mock).mockResolvedValue(2);
+
+    await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: otherOwner.id,
+    });
+
+    expect(repo.countOwnersByTenant).toHaveBeenCalledTimes(1);
+    expect(repo.delete).toHaveBeenCalledWith({
+      tenantId: 'tenant-a',
+      id: otherOwner.id,
+    });
+  });
+
+  it('ne compte pas les owners quand la cible n’est pas owner', async () => {
+    (repo.findById as jest.Mock)
+      .mockResolvedValueOnce(owner)
+      .mockResolvedValueOnce(member);
+
+    await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: owner.id,
+      userId: member.id,
+    });
+
+    expect(repo.countOwnersByTenant).not.toHaveBeenCalled();
+    expect(repo.delete).toHaveBeenCalledTimes(1);
   });
 
   it('lève ForbiddenError si un admin retire un owner', async () => {

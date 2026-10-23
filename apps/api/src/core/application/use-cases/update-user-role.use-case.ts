@@ -1,4 +1,5 @@
 import { User, UserRole } from '../../domain/user.entity';
+import { UserRolePolicy } from '../../domain/user-role-policy';
 import { ForbiddenError, NotFoundError } from '../../errors/domain-error';
 import type { AuditGateway } from '../ports/audit-gateway';
 import type { UserRepository } from '../ports/user.repository';
@@ -23,20 +24,6 @@ export class UpdateUserRoleUseCase {
       throw new ForbiddenError('User', 'Acteur introuvable');
     }
 
-    if (actor.role !== UserRole.Owner && actor.role !== UserRole.Admin) {
-      throw new ForbiddenError(
-        'User',
-        'Seul un owner ou un admin peut modifier les rôles',
-      );
-    }
-
-    if (input.actorId === input.userId) {
-      throw new ForbiddenError(
-        'User',
-        'Impossible de modifier son propre rôle',
-      );
-    }
-
     const target = await this.userRepository.findById({
       tenantId: input.tenantId,
       id: input.userId,
@@ -45,24 +32,21 @@ export class UpdateUserRoleUseCase {
       throw new NotFoundError('User', input.userId);
     }
 
-    if (target.role === UserRole.Owner && actor.role !== UserRole.Owner) {
-      throw new ForbiddenError('User', 'Un admin ne peut pas modifier un owner');
+    const roleChanged = target.role !== input.role;
+    if (target.role === UserRole.Owner && input.role !== UserRole.Owner) {
+      const ownerCount = await this.userRepository.countOwnersByTenant({
+        tenantId: input.tenantId,
+      });
+      UserRolePolicy.assertCanDemote(target.role, input.role, ownerCount);
     }
 
-    if (input.role === UserRole.Owner && actor.role !== UserRole.Owner) {
-      throw new ForbiddenError(
-        'User',
-        'Un admin ne peut pas attribuer le rôle owner',
-      );
-    }
+    target.changeRoleBy(actor, input.role);
 
-    const updated = await this.userRepository.updateRole({
-      tenantId: input.tenantId,
-      id: input.userId,
-      role: input.role,
-    });
-    if (!updated) {
-      throw new NotFoundError('User', input.userId);
+    let saved: User;
+    if (roleChanged) {
+      saved = await this.userRepository.save(target);
+    } else {
+      saved = target;
     }
 
     await this.auditGateway.emit({
@@ -73,6 +57,6 @@ export class UpdateUserRoleUseCase {
       payload: { targetId: input.userId, role: input.role },
     });
 
-    return updated;
+    return saved;
   }
 }

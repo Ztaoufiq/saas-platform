@@ -13,17 +13,22 @@ describe('RotateRefreshTokenUseCase', () => {
     consume: jest.fn(),
     revoke: jest.fn(),
   };
-  const userRepository = {
+  const userRepository: any = {
     findById: jest.fn(),
     findByEmail: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     countByTenant: jest.fn(),
+    countOwnersByTenant: jest.fn(),
     list: jest.fn(),
-    updateRole: jest.fn(),
     delete: jest.fn(),
   };
 
   let useCase: RotateRefreshTokenUseCase;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useCase = new RotateRefreshTokenUseCase(store as any, userRepository as any);
+  });
 
   const storedData: RefreshTokenPayloadData = {
     userId: 'user-1',
