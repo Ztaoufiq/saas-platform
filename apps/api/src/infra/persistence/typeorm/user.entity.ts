@@ -1,4 +1,11 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, Unique } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  PrimaryColumn,
+  Unique,
+} from 'typeorm';
 
 export enum UserRoleColumn {
   Owner = 'owner',
@@ -27,4 +34,10 @@ export class UserEntity {
 
   @CreateDateColumn()
   createdAt: Date;
+
+  @Column({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
+  updatedAt: Date;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
 }
