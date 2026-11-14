@@ -24,6 +24,7 @@ import type { AuthenticatedUser } from '../../infra/auth/current-user.decorator'
 import { JwtAuthGuard } from '../../infra/auth/jwt-auth.guard';
 import { CreateProjectDto } from './dto/create-project.dto';
 import { ListProjectsQueryDto } from './dto/list-projects-query.dto';
+import { toProjectResponseDto } from './dto/project-response.mapper';
 import { UpdateProjectDto } from './dto/update-project.dto';
 
 @ApiTags('projects')
@@ -40,48 +41,61 @@ export class ProjectsController {
   ) {}
 
   @Post()
-  create(@Body() dto: CreateProjectDto, @CurrentUser() user: AuthenticatedUser) {
-    return this.createProject.execute({
+  async create(
+    @Body() dto: CreateProjectDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const project = await this.createProject.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       name: dto.name,
       slug: dto.slug,
       description: dto.description,
     });
+    return toProjectResponseDto(project);
   }
 
   @Get()
-  list(
+  async list(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListProjectsQueryDto,
   ) {
-    return this.listProjects.execute({
+    const page = await this.listProjects.execute({
       tenantId: user.tenantId,
       limit: query.limit ?? 20,
       cursor: query.cursor ?? null,
     });
+    return {
+      items: page.items.map((item) => toProjectResponseDto(item)),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Get(':id')
-  get(
+  async get(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.getProject.execute({ tenantId: user.tenantId, id });
+    const project = await this.getProject.execute({
+      tenantId: user.tenantId,
+      id,
+    });
+    return toProjectResponseDto(project);
   }
 
   @Patch(':id')
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProjectDto,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.updateProject.execute({
+    const project = await this.updateProject.execute({
       tenantId: user.tenantId,
       actorId: user.id,
       id,
       ...dto,
     });
+    return toProjectResponseDto(project);
   }
 
   @Delete(':id')
@@ -90,6 +104,10 @@ export class ProjectsController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    await this.deleteProject.execute({ tenantId: user.tenantId, actorId: user.id, id });
+    await this.deleteProject.execute({
+      tenantId: user.tenantId,
+      actorId: user.id,
+      id,
+    });
   }
 }

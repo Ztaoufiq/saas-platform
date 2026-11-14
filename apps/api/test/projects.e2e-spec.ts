@@ -102,6 +102,8 @@ describe('Projects e2e (projects-crud)', () => {
     expect(create.body.id).toEqual(expect.any(String));
     expect(create.body.createdAt).toEqual(expect.any(String));
     expect(create.body.updatedAt).toEqual(expect.any(String));
+    expect(create.body.version).toBeUndefined();
+    expect(create.body.domainEvents).toBeUndefined();
 
     const get = await request(app.getHttpServer())
       .get(`/api/v1/projects/${create.body.id}`)
