@@ -7,8 +7,7 @@ describe('ListProjectsUseCase', () => {
     findById: jest.fn(),
     findBySlug: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
+    save: jest.fn(),
     delete: jest.fn(),
   };
 

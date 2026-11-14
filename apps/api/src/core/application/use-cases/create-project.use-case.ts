@@ -1,10 +1,8 @@
 import { Project } from '../../domain/project.entity';
 import { ConflictError } from '../../errors/domain-error';
+import { publishRecordedEvents } from '../domain-events/publish-recorded-events';
 import type { AuditGateway } from '../ports/audit-gateway';
-import {
-  DOMAIN_EVENT_TYPES,
-  type DomainEventPublisher,
-} from '../ports/domain-event-publisher';
+import type { DomainEventPublisher } from '../ports/domain-event-publisher';
 import type { ProjectRepository } from '../ports/project.repository';
 import type { TransactionManager } from '../ports/transaction-manager';
 
@@ -35,25 +33,18 @@ export class CreateProjectUseCase {
     }
 
     const project = await this.transactionManager.runInTransaction(async () => {
-      const created = await this.projectRepository.create({
+      const entity = Project.open({
         tenantId: input.tenantId,
         name: input.name,
         slug: input.slug,
         description: input.description ?? null,
       });
 
-      await this.domainEventPublisher.publish({
-        type: DOMAIN_EVENT_TYPES.PROJECT_CREATED,
-        tenantId: input.tenantId,
-        occurredAt: new Date().toISOString(),
-        payload: {
-          projectId: created.id,
-          name: created.name,
-          slug: created.slug,
-        },
-      });
-
-      return created;
+      const saved = await this.projectRepository.save(entity);
+      // The events are recorded on `entity` (the mutated instance); `save`
+      // returns a freshly rehydrated instance whose event buffer is empty.
+      await publishRecordedEvents(entity, this.domainEventPublisher);
+      return saved;
     });
 
     // Audit is an asynchronous side effect (BullMQ queue) and must NOT live in

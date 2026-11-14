@@ -1,5 +1,5 @@
-import type { ProjectRepository } from '../../application/ports/project.repository';
 import type { AuditGateway } from '../../application/ports/audit-gateway';
+import type { ProjectRepository } from '../../application/ports/project.repository';
 import { Project } from '../../domain/project.entity';
 import { ConflictError, NotFoundError } from '../../errors/domain-error';
 import { UpdateProjectUseCase } from './update-project.use-case';
@@ -9,40 +9,34 @@ describe('UpdateProjectUseCase', () => {
     findById: jest.fn(),
     findBySlug: jest.fn(),
     list: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
+    save: jest.fn(),
     delete: jest.fn(),
   };
   const auditGateway: AuditGateway = { emit: jest.fn() };
 
   const useCase = new UpdateProjectUseCase(repo, auditGateway);
 
-  const existing = Project.create({
-    id: '1',
-    tenantId: 'tenant-a',
-    name: 'Website redesign',
-    slug: 'website-redesign',
-    description: 'Marketing site revamp',
-    createdAt: new Date('2026-01-01T00:00:00.000Z'),
-    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-  });
+  const makeExisting = (): Project =>
+    Project.create({
+      id: '1',
+      tenantId: 'tenant-a',
+      name: 'Website redesign',
+      slug: 'website-redesign',
+      description: 'Marketing site revamp',
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      version: 1,
+    });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (repo.findById as jest.Mock).mockResolvedValue(existing);
+    (repo.save as jest.Mock).mockImplementation(async (project: Project) => project);
   });
 
-  it('met à jour les champs fournis et délègue au repository', async () => {
+  it('mutates the aggregate and saves when a provided value changes', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
     (repo.findBySlug as jest.Mock).mockResolvedValue(null);
-    const updated = Project.create({
-      id: existing.id,
-      tenantId: existing.tenantId,
-      name: 'Website redesign v2',
-      slug: 'website-redesign-v2',
-      description: 'New description',
-      createdAt: existing.createdAt,
-    });
-    (repo.update as jest.Mock).mockResolvedValue(updated);
 
     const result = await useCase.execute({
       tenantId: 'tenant-a',
@@ -53,18 +47,16 @@ describe('UpdateProjectUseCase', () => {
       description: 'New description',
     });
 
-    expect(result).toBe(updated);
+    expect(result).toBe(existing);
+    expect(result.name).toBe('Website redesign v2');
+    expect(result.slug).toBe('website-redesign-v2');
+    expect(result.description).toBe('New description');
+    expect(result.updatedAt).not.toEqual(existing.createdAt);
     expect(repo.findBySlug).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       slug: 'website-redesign-v2',
     });
-    expect(repo.update).toHaveBeenCalledWith({
-      tenantId: 'tenant-a',
-      id: '1',
-      name: 'Website redesign v2',
-      slug: 'website-redesign-v2',
-      description: 'New description',
-    });
+    expect(repo.save).toHaveBeenCalledWith(existing);
     expect(auditGateway.emit).toHaveBeenCalledWith({
       tenantId: 'tenant-a',
       actorId: 'user-a',
@@ -74,7 +66,42 @@ describe('UpdateProjectUseCase', () => {
     });
   });
 
-  it('lève NotFoundError si le projet est introuvable dans le tenant', async () => {
+  it('does not save nor bump the version when nothing changes', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
+
+    const result = await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: 'user-a',
+      id: '1',
+      name: existing.name,
+      slug: existing.slug,
+      description: existing.description,
+    });
+
+    expect(result).toBe(existing);
+    expect(existing.updatedAt).toEqual(existing.createdAt);
+    expect(existing.version).toBe(1);
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(repo.findBySlug).not.toHaveBeenCalled();
+    expect(auditGateway.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not save when no field is provided', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
+
+    const result = await useCase.execute({
+      tenantId: 'tenant-a',
+      actorId: 'user-a',
+      id: '1',
+    });
+
+    expect(result).toBe(existing);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('throws NotFoundError when the project is missing in the tenant', async () => {
     (repo.findById as jest.Mock).mockResolvedValue(null);
 
     await expect(
@@ -84,11 +111,13 @@ describe('UpdateProjectUseCase', () => {
         id: 'inconnu',
       }),
     ).rejects.toBeInstanceOf(NotFoundError);
-    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
     expect(auditGateway.emit).not.toHaveBeenCalled();
   });
 
-  it('lève ConflictError si le nouveau slug appartient à un autre projet', async () => {
+  it('throws ConflictError when the new slug belongs to another project', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
     (repo.findBySlug as jest.Mock).mockResolvedValue(
       Project.create({
         id: '2',
@@ -107,13 +136,13 @@ describe('UpdateProjectUseCase', () => {
         slug: 'website-redesign-v2',
       }),
     ).rejects.toBeInstanceOf(ConflictError);
-    expect(repo.update).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
     expect(auditGateway.emit).not.toHaveBeenCalled();
   });
 
-  it('laisse inchangé le slug du projet lui-même (pas de conflit)', async () => {
-    (repo.findBySlug as jest.Mock).mockResolvedValue(existing);
-    (repo.update as jest.Mock).mockResolvedValue(existing);
+  it('does not check slug uniqueness when the slug is unchanged', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
 
     await expect(
       useCase.execute({
@@ -124,10 +153,12 @@ describe('UpdateProjectUseCase', () => {
       }),
     ).resolves.toBe(existing);
     expect(repo.findBySlug).not.toHaveBeenCalled();
+    expect(repo.save).toHaveBeenCalledWith(existing);
   });
 
-  it('transmet description: null pour effacer explicitement la description', async () => {
-    (repo.update as jest.Mock).mockResolvedValue(existing);
+  it('clears the description when passed null', async () => {
+    const existing = makeExisting();
+    (repo.findById as jest.Mock).mockResolvedValue(existing);
 
     await useCase.execute({
       tenantId: 'tenant-a',
@@ -136,13 +167,8 @@ describe('UpdateProjectUseCase', () => {
       description: null,
     });
 
-    expect(repo.update).toHaveBeenCalledWith({
-      tenantId: 'tenant-a',
-      id: '1',
-      name: existing.name,
-      slug: existing.slug,
-      description: null,
-    });
+    expect(existing.description).toBeNull();
+    expect(repo.save).toHaveBeenCalledWith(existing);
     expect(repo.findBySlug).not.toHaveBeenCalled();
   });
 });

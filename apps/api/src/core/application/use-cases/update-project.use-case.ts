@@ -17,39 +17,51 @@ export class UpdateProjectUseCase {
     slug?: string;
     description?: string | null;
   }): Promise<Project> {
-    const existing = await this.projectRepository.findById({
+    const project = await this.projectRepository.findById({
       tenantId: input.tenantId,
       id: input.id,
     });
-    if (!existing) {
+    if (!project) {
       throw new NotFoundError('Project', input.id);
     }
 
-    const name = input.name ?? existing.name;
-    const slug = input.slug ?? existing.slug;
-    const description =
-      input.description !== undefined ? input.description : existing.description;
-
-    if (slug !== existing.slug) {
+    if (input.slug !== undefined && input.slug !== project.slug) {
       const existingBySlug = await this.projectRepository.findBySlug({
         tenantId: input.tenantId,
-        slug,
+        slug: input.slug,
       });
-      if (existingBySlug && existingBySlug.id !== existing.id) {
+      if (existingBySlug && existingBySlug.id !== project.id) {
         throw new ConflictError(
           'Project',
-          `slug "${slug}" déjà utilisé dans ce tenant`,
+          `slug "${input.slug}" déjà utilisé dans ce tenant`,
         );
       }
     }
 
-    const updated = await this.projectRepository.update({
-      tenantId: input.tenantId,
-      id: input.id,
-      name,
-      slug,
-      description,
-    });
+    const previous = {
+      name: project.name,
+      slug: project.slug,
+      description: project.description,
+    };
+
+    if (input.name !== undefined) {
+      project.rename(input.name);
+    }
+    if (input.slug !== undefined) {
+      project.changeSlug(input.slug);
+    }
+    if (input.description !== undefined) {
+      project.updateDescription(input.description);
+    }
+
+    const changed =
+      project.name !== previous.name ||
+      project.slug !== previous.slug ||
+      project.description !== previous.description;
+
+    const updated = changed
+      ? await this.projectRepository.save(project)
+      : project;
 
     await this.auditGateway.emit({
       tenantId: input.tenantId,
