@@ -5,7 +5,6 @@ import {
   Index,
   PrimaryColumn,
   Unique,
-  UpdateDateColumn,
 } from 'typeorm';
 
 @Entity('projects')
@@ -30,6 +29,9 @@ export class ProjectEntity {
   @CreateDateColumn()
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   updatedAt: Date;
+
+  @Column({ type: 'int', default: 1 })
+  version: number;
 }

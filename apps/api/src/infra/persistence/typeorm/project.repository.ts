@@ -1,18 +1,15 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
 import type {
   CursorPage,
   CursorParams,
 } from '../../../core/application/ports/pagination';
 import {
-  CreateProjectParams,
   DeleteProjectParams,
   FindProjectBySlugParams,
   FindProjectParams,
   ProjectRepository,
-  UpdateProjectParams,
 } from '../../../core/application/ports/project.repository';
 import { Project } from '../../../core/domain/project.entity';
 import { ConflictError, NotFoundError } from '../../../core/errors/domain-error';
@@ -96,46 +93,60 @@ export class TypeOrmProjectRepository implements ProjectRepository {
     }
   }
 
-  async create(params: CreateProjectParams): Promise<Project> {
-    try {
-      const manager = this.manager();
-      const row = await manager.save(
-        manager.create({
-          id: randomUUID(),
-          tenantId: params.tenantId,
-          name: params.name,
-          slug: params.slug,
-          description: params.description,
-        }),
-      );
-      return this.toDomain(row);
-    } catch (error) {
-      throw this.mapPersistenceError(error, params.slug);
-    }
-  }
+  async save(project: Project): Promise<Project> {
+    const manager = this.manager();
 
-  async update(params: UpdateProjectParams): Promise<Project> {
     try {
-      const manager = this.manager();
-      await manager.update(
-        { id: params.id, tenantId: params.tenantId },
-        {
-          name: params.name,
-          slug: params.slug,
-          description: params.description,
-        },
-      );
+      if (project.version === 0) {
+        await manager.insert({
+          id: project.id,
+          tenantId: project.tenantId,
+          name: project.name,
+          slug: project.slug,
+          description: project.description,
+          version: 1,
+          createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
+        });
+      } else {
+        const result = await manager.update(
+          {
+            id: project.id,
+            tenantId: project.tenantId,
+            version: project.version,
+          },
+          {
+            name: project.name,
+            slug: project.slug,
+            description: project.description,
+            updatedAt: project.updatedAt,
+            version: project.version + 1,
+          },
+        );
 
-      const row = await manager.findOne({
-        where: { id: params.id, tenantId: params.tenantId },
-      });
-      if (!row) {
-        throw new NotFoundError('Project', params.id);
+        // `affected === 0` means the (id, tenantId, version) tuple did not
+        // match: an optimistic-lock conflict, or a row that is not visible in
+        // this tenant. We fail closed and never leak existence.
+        if (result.affected === 0) {
+          throw new ConflictError('PROJECT', 'modification concurrente détectée');
+        }
       }
-      return this.toDomain(row);
     } catch (error) {
-      throw this.mapPersistenceError(error, params.slug);
+      throw this.mapPersistenceError(error, project.slug);
     }
+
+    let saved: ProjectEntity | null;
+    try {
+      saved = await manager.findOne({
+        where: { id: project.id, tenantId: project.tenantId },
+      });
+    } catch (error) {
+      throw this.mapReadError(error);
+    }
+    if (!saved) {
+      throw new NotFoundError('Project', project.id);
+    }
+    return this.toDomain(saved);
   }
 
   async delete(params: DeleteProjectParams): Promise<void> {
@@ -174,6 +185,7 @@ export class TypeOrmProjectRepository implements ProjectRepository {
       description: row.description,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      version: row.version,
     });
   }
 }
