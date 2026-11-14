@@ -7,6 +7,8 @@ services:
       - .:/workspace
       - opencode-config:/home/devuser/.local/share/opencode
       - opencode-auth:/home/devuser/.config/opencode
+      - /run/user/1000/pulse:/run/host-pulse
+      - /home/developer/.config/pulse/cookie:/run/host-pulse-cookie:ro
     working_dir: /workspace
     tty: true
     stdin_open: true
@@ -41,6 +43,8 @@ services:
       - POSTGRES_RO_DB=saas
       - POSTGRES_RO_USER=search_reader
       - POSTGRES_RO_PASSWORD=search_reader
+      - PULSE_SERVER=unix:/run/host-pulse/native
+      - PULSE_COOKIE=/run/host-pulse-cookie
 
   mongo:
     image: mongo:7
