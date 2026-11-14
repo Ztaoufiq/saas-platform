@@ -112,7 +112,7 @@ cd apps/web && npm test
 ## Rich Domain Model (DDD tactique) — en bref
 
 Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
-`OutboxEntry`, `Invoice`, `Subscription`, `User`.
+`OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project`.
 
 | Point | Règle |
 |-------|-------|
@@ -124,7 +124,7 @@ Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
 | Invariants multi-entités | **Domain Service** pur (ex. `UserRolePolicy` ≥ 1 owner/tenant), le use case charge le compteur |
 | Repository | `save(entity): Promise<Entity>` — insert si `version===0`, sinon `UPDATE WHERE {id, tenantId, version}` + `version+1`, `affected===0` → `ConflictError` |
 | Use case | charger (tenant-scoped) → muter via l'agrégat → `save` → `publishRecordedEvents(instanceMutée)` **dans** `runInTransaction` → audit BullMQ **hors** transaction |
-| Réponses HTTP | **projetées** (`toUserResponseDto`…) : jamais `version`/`updatedAt`/`domainEvents` |
+| Réponses HTTP | **projetées** (`toUserResponseDto`, `toProjectResponseDto`…) : jamais `version`/`domainEvents` (`updatedAt` seulement s'il fait déjà partie du contrat public, ex. `Project`) |
 
 > `core/` reste **framework-free** : aucun import NestJS/TypeORM/Mongoose/BullMQ.
 

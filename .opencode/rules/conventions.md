@@ -722,7 +722,7 @@ Contraintes :
 
 - **Toute nouvelle entité métier** doit suivre ce patron.
 - Le **modèle anémique** (données + logique dans les use cases / repositories) est désormais **interdit** pour les entités migrées.
-- Entités **encore anémiques** à migrer plus tard : `Project`, `Tenant`, `SearchDocument` (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`, `User` sont migrées).
+- Entités **encore anémiques** à migrer plus tard : `Tenant`, `SearchDocument` (`Workflow`, `OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project` sont migrées).
 
 ### Les 3 responsabilités de l'entité
 

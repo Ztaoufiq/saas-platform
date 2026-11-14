@@ -63,7 +63,13 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   l'invariant **≥ 1 owner par tenant** ; port `save(entity)` optimiste
   `USER.CONFLICT` + `countOwnersByTenant` ; réponses **projetées**
   (`toUserResponseDto`, jamais `version`/`updatedAt`/`domainEvents`).
-- **Projects** (`projects`) : CRUD, slug unique par tenant, audit.
+- **Projects** (`projects`) : CRUD, slug unique par tenant, audit. **Agrégat
+  riche** `Project extends AggregateRoot` : `open()` émet `project.created`
+  (payload `{ projectId, name, slug }`), transitions idempotentes
+  `rename`/`changeSlug`/`updateDescription` ; port `save(entity)` optimiste
+  `PROJECT.CONFLICT` (unicité de slug préservée via mapping `23505`) ; réponses
+  **projetées** (`toProjectResponseDto`, `updatedAt` conservé, jamais
+  `version`/`domainEvents`).
 - **Facturation** (`billing`) : agrégats riches `Invoice`/`Subscription`
   (`extends AggregateRoot`) — `register`/`markPaid`/`markFailed`/`cancel` et
   `subscribe`/`activate`/`markPastDue`/`markIncomplete`/`cancel` portent les
@@ -163,7 +169,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 87 suites / 518 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 91 suites / 549 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés

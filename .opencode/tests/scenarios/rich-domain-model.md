@@ -182,6 +182,37 @@
     (`users.version` défaut `1`, `users.updatedAt` défaut `now()`), `down`
     supprimant les colonnes en ordre inverse.
 
+### `Project` (RDM-5)
+
+25. Vérifier l'agrégat `Project extends AggregateRoot` :
+    - `create()` réhydrate sans émettre d'événement (`version=0` par défaut,
+      `updatedAt` défaut `createdAt`, `id` généré si absent) ;
+    - `open()` émet `project.created` avec le payload exact
+      `{ projectId, name, slug }` ;
+    - `rename` / `changeSlug` / `updateDescription` sont **idempotents** (même
+      valeur → aucun bump `updatedAt`) et n'émettent aucun événement.
+26. Vérifier le repository `TypeOrmProjectRepository` :
+    - `save()` insert si `version === 0` (écrit `version 1`), sinon
+      `UPDATE ... WHERE id + tenantId + version` + `version + 1` ; `affected
+      === 0` → `ConflictError('PROJECT', 'modification concurrente détectée')`
+      (aucun identifiant dans le message) ; reload tenant-scopé absent →
+      `NotFoundError` ;
+    - violation unique `23505` (insert/update) → `ConflictError('Project',
+      'slug "<slug>" déjà utilisé dans ce tenant')` ; `22P02` en lecture →
+      `BadRequestException` ;
+    - `findById`, `findBySlug`, `list`, `delete` filtrent par `tenantId`.
+27. Vérifier les use cases : `CreateProjectUseCase` pré-vérifie le slug puis
+    `Project.open` → `save` → `publishRecordedEvents` dans la transaction
+    (audit hors transaction) ; `UpdateProjectUseCase` charge → pré-vérifie le
+    slug seulement s'il change → mute via les méthodes → `save` **uniquement**
+    si une valeur a changé (sinon retour de l'entité sans écriture).
+28. Vérifier la projection HTTP : `toProjectResponseDto` expose
+    `{ id, tenantId, name, slug, description, createdAt, updatedAt }` et jamais
+    `version` ni `domainEvents` ; `POST`/`GET`/`PATCH`/`DELETE` conservent
+    201/200/200/204 et les guards/`ParseUUIDPipe`.
+29. Appliquer la migration `AddProjectVersion1700000000012`
+    (`projects.version` défaut `1`), `down` supprimant la colonne.
+
 ## Commandes
 
 ```bash
@@ -193,4 +224,5 @@ cd apps/api && npx jest --config ./test/jest-e2e.json test/users.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/n8n.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/outbox.e2e-spec.ts
 cd apps/api && npx jest --config ./test/jest-e2e.json test/invoices.e2e-spec.ts
+cd apps/api && npx jest --config ./test/jest-e2e.json test/projects.e2e-spec.ts
 ```

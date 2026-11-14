@@ -21,7 +21,9 @@ utilisateurs, données et paramètres, isolés des autres tenants.
   `invoice.created`, `invoice.paid`, `subscription.created` — publiés de
   façon **durable** via le pattern **Transactional Outbox** (atomicité totale
   avec l'entité métier, fan-out `events` + `n8n`).
-- **Projects** : CRUD, slug unique par tenant, audit.
+- **Projects** : CRUD, slug unique par tenant, audit. Agrégat riche
+  (`Project.open` → `project.created`, transitions idempotentes, `save(entity)`
+  optimiste `PROJECT.CONFLICT`, unicité de slug via `23505`).
 - **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
   HMAC), événements de facturation.
 - **Analytics** : métriques tenant / overview plateforme (sécurité SEC-4 :
