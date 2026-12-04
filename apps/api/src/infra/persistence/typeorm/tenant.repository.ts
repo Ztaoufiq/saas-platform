@@ -1,13 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import {
-  CreateTenantParams,
   FindTenantParams,
   TenantRepository,
 } from '../../../core/application/ports/tenant.repository';
 import { Tenant } from '../../../core/domain/tenant.entity';
+import { UNIQUE_VIOLATION_CODE } from '../../../core/domain/tenant-resolver';
+import {
+  ConflictError,
+  NotFoundError,
+} from '../../../core/errors/domain-error';
 import { TenantEntity } from './tenant.entity';
 import { TransactionContextStorage } from './transaction-context';
 
@@ -40,12 +43,45 @@ export class TypeOrmTenantRepository implements TenantRepository {
     return row ? this.toDomain(row) : null;
   }
 
-  async create(params: CreateTenantParams): Promise<Tenant> {
+  async save(tenant: Tenant): Promise<Tenant> {
     const manager = this.manager();
-    const row = await manager.save(
-      manager.create({ id: randomUUID(), ...params }),
-    );
-    return this.toDomain(row);
+
+    try {
+      await manager.insert({
+        id: tenant.id,
+        name: tenant.name,
+        slug: tenant.slug,
+        emailDomain: tenant.emailDomain,
+        createdAt: tenant.createdAt,
+      });
+    } catch (error) {
+      throw this.mapWriteError(error, tenant);
+    }
+
+    const saved = await manager.findOne({ where: { id: tenant.id } });
+    if (!saved) {
+      throw new NotFoundError('Tenant', tenant.id);
+    }
+    return this.toDomain(saved);
+  }
+
+  /**
+   * A unique violation is wrapped as a fail-closed ConflictError while the
+   * driver error is preserved as `cause`, so ResolveTenantUseCase can still
+   * detect the concurrent-insert race through `isUniqueViolation`.
+   */
+  private mapWriteError(error: unknown, tenant: Tenant): Error {
+    if (
+      error instanceof QueryFailedError &&
+      (error.driverError as { code?: string } | undefined)?.code ===
+        UNIQUE_VIOLATION_CODE
+    ) {
+      const detail = tenant.emailDomain
+        ? `slug "${tenant.slug}" ou domaine "${tenant.emailDomain}" déjà utilisé`
+        : `slug "${tenant.slug}" déjà utilisé`;
+      return new ConflictError('Tenant', detail, { cause: error });
+    }
+    return error instanceof Error ? error : new Error(String(error));
   }
 
   private toDomain(row: TenantEntity): Tenant {
