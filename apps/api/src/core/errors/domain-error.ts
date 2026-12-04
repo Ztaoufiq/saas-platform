@@ -16,9 +16,21 @@ export class NotFoundError extends DomainError {
 }
 
 export class ConflictError extends DomainError {
-  constructor(entity: string, detail: string) {
+  /**
+   * `cause` keeps the underlying persistence error (e.g. a driver unique
+   * violation) so callers such as the tenant race handler can distinguish a
+   * conflict without coupling core/ to a specific driver type.
+   */
+  constructor(
+    entity: string,
+    detail: string,
+    options?: { cause?: unknown },
+  ) {
     super(`Conflit ${entity} : ${detail}`, `${entity}.CONFLICT`);
     this.name = 'ConflictError';
+    if (options && 'cause' in options) {
+      this.cause = options.cause;
+    }
   }
 }
 
