@@ -11,6 +11,7 @@ export class CreateTenantUseCase {
       throw new ConflictError('Tenant', `slug "${input.slug}" déjà utilisé`);
     }
 
-    return this.tenantRepository.create(input);
+    const tenant = Tenant.create(input);
+    return this.tenantRepository.save(tenant);
   }
 }

@@ -13,7 +13,7 @@ describe('RegisterUserUseCase', () => {
     findById: jest.fn(),
     findBySlug: jest.fn(),
     findByEmailDomain: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
     resolveForEmail: jest.fn(),
   };
   const userRepo: any = {

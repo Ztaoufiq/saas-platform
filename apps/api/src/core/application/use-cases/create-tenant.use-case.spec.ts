@@ -8,7 +8,7 @@ describe('CreateTenantUseCase', () => {
     findById: jest.fn(),
     findBySlug: jest.fn(),
     findByEmailDomain: jest.fn(),
-    create: jest.fn(),
+    save: jest.fn(),
   };
 
   const useCase = new CreateTenantUseCase(repo);
@@ -20,13 +20,20 @@ describe('CreateTenantUseCase', () => {
   it('crée un tenant quand le slug est libre', async () => {
     (repo.findBySlug as jest.Mock).mockResolvedValue(null);
     const tenant = Tenant.create({ id: '1', name: 'Acme', slug: 'acme' });
-    (repo.create as jest.Mock).mockResolvedValue(tenant);
+    (repo.save as jest.Mock).mockResolvedValue(tenant);
 
     const result = await useCase.execute({ name: 'Acme', slug: 'acme' });
 
     expect(result).toBe(tenant);
     expect(repo.findBySlug).toHaveBeenCalledWith('acme');
-    expect(repo.create).toHaveBeenCalledWith({ name: 'Acme', slug: 'acme' });
+    expect(repo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: expect.any(String),
+        name: 'Acme',
+        slug: 'acme',
+        emailDomain: null,
+      }),
+    );
   });
 
   it('lève un ConflictError si le slug existe déjà', async () => {
@@ -37,6 +44,6 @@ describe('CreateTenantUseCase', () => {
     await expect(
       useCase.execute({ name: 'Acme', slug: 'acme' }),
     ).rejects.toBeInstanceOf(ConflictError);
-    expect(repo.create).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 });
