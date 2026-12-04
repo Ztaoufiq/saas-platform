@@ -112,7 +112,8 @@ cd apps/web && npm test
 ## Rich Domain Model (DDD tactique) — en bref
 
 Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
-`OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project`.
+`OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project`, `Tenant`
+(immuable : `save(entity)` insert-only, pas de `version`/événement).
 
 | Point | Règle |
 |-------|-------|
@@ -121,7 +122,7 @@ Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
 | Création métier | factory `register()`/`open()`/`subscribe()` — **seule** à émettre l'événement de création |
 | Transitions | méthodes d'entité **idempotentes** (no-op si état inchangé, pas de bump `updatedAt`) |
 | Invariants | `DomainError` à code stable (`INVOICE.INVALID`, `USER.CONFLICT`…), RBAC dans l'entité |
-| Invariants multi-entités | **Domain Service** pur (ex. `UserRolePolicy` ≥ 1 owner/tenant), le use case charge le compteur |
+| Invariants multi-entités | **Domain Service** pur (ex. `UserRolePolicy` ≥ 1 owner/tenant, `TenantResolver` anti-fusion), le use case charge les faits |
 | Repository | `save(entity): Promise<Entity>` — insert si `version===0`, sinon `UPDATE WHERE {id, tenantId, version}` + `version+1`, `affected===0` → `ConflictError` |
 | Use case | charger (tenant-scoped) → muter via l'agrégat → `save` → `publishRecordedEvents(instanceMutée)` **dans** `runInTransaction` → audit BullMQ **hors** transaction |
 | Réponses HTTP | **projetées** (`toUserResponseDto`, `toProjectResponseDto`…) : jamais `version`/`domainEvents` (`updatedAt` seulement s'il fait déjà partie du contrat public, ex. `Project`) |

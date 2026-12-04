@@ -55,6 +55,11 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   vérifie state → cookie → consommation one-time avant tout échange de code
   (400 sinon).
 - **Tenants** (`tenants`) : création, résolution par `id`/`slug` (slug unique).
+  **Entité immuable** `Tenant` (identity-like, aucun événement/`version`) +
+  **VO** `EmailDomain` (`fromNullable` permissif trim+lowercase, `create` strict)
+  et **Domain Service** `TenantResolver` (domaine-first, join slug strictement
+  intra-domaine, anonymes jamais fusionnés, suffixe borné à 20, gestion race
+  `23505` via `ConflictError.cause`) ; port `save(entity)` **insert-only**.
 - **Users** (`users`) : register/list/update role (RBAC owner/admin/member)/
   remove/invite. **Agrégat riche** `User extends AggregateRoot` : `register()`
   émet `user.registered` ; RBAC porté par l'entité
@@ -169,7 +174,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 91 suites / 549 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 95 suites / 649 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés

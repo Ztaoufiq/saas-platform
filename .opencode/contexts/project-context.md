@@ -8,6 +8,9 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 ## Domaines
 
 - **Tenants** : création et résolution d'un tenant (par `id` ou `slug`).
+  Entité **immuable** (`Tenant`, identity-like), VO `EmailDomain`, Domain Service
+  `TenantResolver` anti-fusion (domaine-first, join slug strictement intra-domaine,
+  anonymes jamais fusionnés, suffixe borné) ; port `save(entity)` insert-only.
 - **Utilisateurs** : membres d'un tenant, avec un rôle
   (`owner`, `admin`, `member`). RBAC porté par l'agrégat `User`
   (`changeRoleBy`, `assertCanBeRemovedBy`/`assertCanBeInvitedBy`) ; invariant
