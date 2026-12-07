@@ -1,15 +1,8 @@
 import { DomainError } from '../errors/domain-error';
+import { SearchResourceType } from './search-resource-type';
 import type { TenantId } from './tenant-id';
 
-export const SEARCH_RESOURCE_TYPES = {
-  USER: 'user',
-  PROJECT: 'project',
-  INVOICE: 'invoice',
-  SUBSCRIPTION: 'subscription',
-} as const;
-
-export type SearchResourceType =
-  (typeof SEARCH_RESOURCE_TYPES)[keyof typeof SEARCH_RESOURCE_TYPES];
+export { SEARCH_RESOURCE_TYPES, SearchResourceType } from './search-resource-type';
 
 export class SearchDocument {
   private constructor(
@@ -22,7 +15,7 @@ export class SearchDocument {
 
   static create(props: {
     tenantId: TenantId;
-    resourceType: SearchResourceType;
+    resourceType: string;
     resourceId: string;
     fields: Record<string, unknown>;
     updatedAt?: Date;
@@ -36,9 +29,10 @@ export class SearchDocument {
         'SEARCH_DOCUMENT.INVALID_RESOURCE_ID',
       );
     }
+    const resourceType = SearchResourceType.create(props.resourceType);
     return new SearchDocument(
       props.tenantId,
-      props.resourceType,
+      resourceType,
       props.resourceId,
       props.fields,
       props.updatedAt ?? new Date(),
@@ -50,5 +44,17 @@ export class SearchDocument {
   // into another tenant's shard.
   resourceKey(): string {
     return `${this.tenantId}:${this.resourceType}:${this.resourceId}`;
+  }
+
+  /**
+   * A source document is newer than the indexed one when the index is missing
+   * or its updatedAt is older than the source. Equal timestamps are considered
+   * up-to-date (no re-upsert).
+   */
+  isNewerThan(indexed: SearchDocument | null): boolean {
+    if (indexed === null) {
+      return true;
+    }
+    return this.updatedAt.getTime() > indexed.updatedAt.getTime();
   }
 }
