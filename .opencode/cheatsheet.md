@@ -113,7 +113,8 @@ cd apps/web && npm test
 
 Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
 `OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project`, `Tenant`
-(immuable : `save(entity)` insert-only, pas de `version`/événement).
+(immuable : `save(entity)` insert-only, pas de `version`/événement),
+`SearchDocument` (search, document enrichi : VOs `SearchResourceType`/`SearchQuery`, `isNewerThan`, sans événement/versioning).
 
 | Point | Règle |
 |-------|-------|

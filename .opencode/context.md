@@ -98,10 +98,11 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   (guard fail-closed, SSRF-safe).
 - **Monitoring** (`monitoring`) : métriques Prometheus (`MetricsCollector`).
 - **Search** (`apps/search`) : workspace dédié (Clean Architecture) — domaine
-  `SearchDocument`, ports (`SearchIndexRepository`, `SearchQueryRepository`,
-  `SearchEnricher`, `SearchDedupStore`, `SearchSourceRepository`,
-  `MetricsCollector`, `CorrelationContext`), 4 use cases (index/search/reconcile/
-  delete). Adapters : Elasticsearch (index + query, `term: { tenantId }`
+  `SearchDocument` enrichi (VOs `SearchResourceType`/`SearchQuery`, `isNewerThan`,
+  `resourceKey` stable, tenantId racine), ports (`SearchIndexRepository`,
+  `SearchQueryRepository`, `SearchEnricher`, `SearchDedupStore`,
+  `SearchSourceRepository`, `MetricsCollector`, `CorrelationContext`),
+  4 use cases (index/search/reconcile/delete). Adapters : Elasticsearch (index + query, `term: { tenantId }`
   obligatoire), enricheur PostgreSQL read-only (rôle `search_reader`), dédup
   MongoDB (`search_processed_events`), 2 entrypoints (`main.ts` REST avec
   `GET /search`, `POST /search/reindex`, `DELETE /search/resources`,
@@ -176,6 +177,6 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 ### Tests
 - **API** : 95 suites / 649 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
-  **Search** : 32 suites / 217 tests (Jest) + 1 suite e2e.
+  **Search** : 34 suites / 235 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
   (pas de Docker) → à valider en réel quand DB dispo.
