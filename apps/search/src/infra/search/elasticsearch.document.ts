@@ -1,7 +1,7 @@
 import {
-  SEARCH_RESOURCE_TYPES,
-  type SearchResourceType,
-} from '../../core/domain/search-document.entity';
+  SearchResourceType,
+  type SearchResourceTypeValue,
+} from '../../core/domain/search-resource-type';
 import { SearchIndexError } from '../../core/errors/search-index.error';
 
 // Shape of a document as stored in Elasticsearch (mirrors the strict root
@@ -17,11 +17,8 @@ export interface ElasticSource {
 
 export function isSearchResourceType(
   value: unknown,
-): value is SearchResourceType {
-  return (
-    typeof value === 'string' &&
-    Object.values(SEARCH_RESOURCE_TYPES).includes(value as SearchResourceType)
-  );
+): value is SearchResourceTypeValue {
+  return SearchResourceType.isValid(value);
 }
 
 export function parseElasticUpdatedAt(value: string): Date {
