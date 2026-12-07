@@ -111,7 +111,7 @@ cd apps/web && npm test
 
 ## Rich Domain Model (DDD tactique) — en bref
 
-Patron détaillé : `rules/conventions.md` §11. Entités migrées : `Workflow`,
+Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode/skills/rich-domain-model/SKILL.md`. Entités migrées : `Workflow`,
 `OutboxEntry`, `Invoice`, `Subscription`, `User`, `Project`, `Tenant`
 (immuable : `save(entity)` insert-only, pas de `version`/événement),
 `SearchDocument` (search, document enrichi : VOs `SearchResourceType`/`SearchQuery`, `isNewerThan`, sans événement/versioning).
