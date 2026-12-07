@@ -82,7 +82,7 @@ export class ReconcileIndexUseCase {
           );
           if (lagSeconds > maxLagSeconds) maxLagSeconds = lagSeconds;
         }
-        if (!indexed || indexed.updatedAt.getTime() < document.updatedAt.getTime()) {
+        if (document.isNewerThan(indexed)) {
           await this.indexRepository.upsert(document);
           repaired += 1;
         }
