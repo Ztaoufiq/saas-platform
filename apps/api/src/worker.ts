@@ -1,5 +1,7 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { assertAwsConfigSafeInStrictEnv } from './config/aws-guard';
 import { WorkerModule } from './infra/workers/worker.module';
 
 async function bootstrap() {
@@ -8,6 +10,10 @@ async function bootstrap() {
     logger: ['error', 'warn', 'log', 'debug', 'verbose'],
     bufferLogs: false,
   });
+  const config = app.get(ConfigService);
+
+  // Fail fast on unsafe AWS settings in production/staging before consuming.
+  assertAwsConfigSafeInStrictEnv(config);
 
   await app.init();
 

@@ -11,6 +11,7 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import {
   buildThrottlerOptions,
+  awsConfig,
   corsConfig,
   databaseConfig,
   emailConfig,
@@ -65,6 +66,7 @@ import { UsersModule } from './modules/users/users.module';
       cache: true,
       validate: validateConfig,
       load: [
+        awsConfig,
         databaseConfig,
         redisConfig,
         jwtConfig,

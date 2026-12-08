@@ -134,6 +134,69 @@ describe('validateConfig', () => {
     ).toThrow('Configuration invalide');
   });
 
+  it('applies AWS defaults when AWS variables are absent', () => {
+    const validated = validateConfig(validConfig);
+
+    expect(validated.AWS_REGION).toBeUndefined();
+    expect(validated.AWS_USE_EMULATOR).toBe(false);
+    expect(validated.AWS_ENDPOINT_URL).toBeUndefined();
+    expect(validated.AWS_CA_BUNDLE).toBeUndefined();
+    expect(validated.AWS_SHARED_CREDENTIALS_FILE).toBeUndefined();
+    expect(validated.AWS_CONFIG_FILE).toBeUndefined();
+    expect(validated.AWS_EC2_METADATA_DISABLED).toBe(false);
+    expect(validated.AWS_DISABLE_HOST_PREFIX_INJECTION).toBe(false);
+    expect(validated.AWS_S3_BUCKET).toBeUndefined();
+    expect(validated.AWS_S3_FORCE_PATH_STYLE).toBe(false);
+    expect(validated.AWS_SES_FROM_ADDRESS).toBeUndefined();
+    expect(validated.AWS_SES_CONFIGURATION_SET).toBeUndefined();
+    expect(validated.AWS_SQS_QUEUE_URL_PREFIX).toBeUndefined();
+  });
+
+  it('parses AWS booleans and keeps string fields', () => {
+    const validated = validateConfig({
+      ...validConfig,
+      AWS_REGION: 'eu-west-1',
+      AWS_USE_EMULATOR: 'true',
+      AWS_ENDPOINT_URL: 'https://127.0.0.1:9297',
+      AWS_CA_BUNDLE: '/tmp/ca.pem',
+      AWS_SHARED_CREDENTIALS_FILE: '/tmp/credentials',
+      AWS_CONFIG_FILE: '/tmp/config',
+      AWS_EC2_METADATA_DISABLED: 'true',
+      AWS_DISABLE_HOST_PREFIX_INJECTION: 'False',
+      AWS_S3_BUCKET: 'my-bucket',
+      AWS_S3_FORCE_PATH_STYLE: 'TRUE',
+      AWS_SES_FROM_ADDRESS: 'noreply@example.com',
+      AWS_SES_CONFIGURATION_SET: 'saas-prod',
+      AWS_SQS_QUEUE_URL_PREFIX: 'https://sqs.eu-west-1.amazonaws.com/123',
+    });
+
+    expect(validated.AWS_REGION).toBe('eu-west-1');
+    expect(validated.AWS_USE_EMULATOR).toBe(true);
+    expect(validated.AWS_ENDPOINT_URL).toBe('https://127.0.0.1:9297');
+    expect(validated.AWS_CA_BUNDLE).toBe('/tmp/ca.pem');
+    expect(validated.AWS_SHARED_CREDENTIALS_FILE).toBe('/tmp/credentials');
+    expect(validated.AWS_CONFIG_FILE).toBe('/tmp/config');
+    expect(validated.AWS_EC2_METADATA_DISABLED).toBe(true);
+    expect(validated.AWS_DISABLE_HOST_PREFIX_INJECTION).toBe(false);
+    expect(validated.AWS_S3_BUCKET).toBe('my-bucket');
+    expect(validated.AWS_S3_FORCE_PATH_STYLE).toBe(true);
+    expect(validated.AWS_SES_FROM_ADDRESS).toBe('noreply@example.com');
+    expect(validated.AWS_SES_CONFIGURATION_SET).toBe('saas-prod');
+    expect(validated.AWS_SQS_QUEUE_URL_PREFIX).toBe(
+      'https://sqs.eu-west-1.amazonaws.com/123',
+    );
+  });
+
+  it('rejects invalid AWS boolean values', () => {
+    expect(() =>
+      validateConfig({ ...validConfig, AWS_USE_EMULATOR: 'maybe' }),
+    ).toThrow('Configuration invalide');
+
+    expect(() =>
+      validateConfig({ ...validConfig, AWS_S3_FORCE_PATH_STYLE: '1' }),
+    ).toThrow('Configuration invalide');
+  });
+
   it('accepts supported TRUST_PROXY shapes', () => {    const validValues = [
       '10',
       'true',

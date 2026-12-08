@@ -104,6 +104,8 @@ export const workersConfig = registerAs('workers', () => ({
   enabled: (process.env.WORKERS_ENABLED ?? 'true') !== 'false',
 }));
 
+export { awsConfig } from './aws-config';
+
 // Maps the throttle config to the throttler module options. Shared by
 // AppModule and behavioral tests so the wiring is defined in one place.
 export function buildThrottlerOptions(

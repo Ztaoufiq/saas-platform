@@ -7,6 +7,7 @@ import {
   METRICS_COLLECTOR,
 } from '../../core/application/ports/metrics-collector.port';
 import {
+  awsConfig,
   databaseConfig,
   emailConfig,
   redisConfig,
@@ -40,7 +41,7 @@ import { WorkerLifecycleLogger } from './worker-lifecycle.logger';
       isGlobal: true,
       cache: true,
       validate: validateConfig,
-      load: [databaseConfig, redisConfig, emailConfig, workersConfig],
+      load: [awsConfig, databaseConfig, redisConfig, emailConfig, workersConfig],
     }),
     BullModule.forRootAsync({
       imports: [ConfigModule],
