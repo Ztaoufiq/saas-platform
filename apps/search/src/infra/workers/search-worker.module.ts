@@ -14,6 +14,7 @@ import {
   SEARCH_ENRICHER,
 } from '../../core/application/ports/search-enricher';
 import { IndexEventUseCase } from '../../core/application/use-cases/index-event.use-case';
+import { awsConfig } from '../../config/aws-config';
 import { validateSearchConfig } from '../../config/search-config';
 import { CorrelationModule } from '../correlation/correlation.module';
 import { MongoSearchDedupStore } from '../dedup/mongo-search-dedup.store';
@@ -49,6 +50,7 @@ import { ElasticsearchModule } from '../search/elasticsearch.module';
       isGlobal: true,
       cache: true,
       validate: validateSearchConfig,
+      load: [awsConfig],
     }),
     BullModule.forRootAsync({
       imports: [ConfigModule],

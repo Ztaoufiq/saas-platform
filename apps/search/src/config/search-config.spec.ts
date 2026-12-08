@@ -125,4 +125,47 @@ describe('validateSearchConfig', () => {
       validateSearchConfig({ SEARCH_REINDEX_INTERVAL_MS: '1000.5' }),
     ).toThrow(/Invalid search configuration/);
   });
+
+  it('applies AWS defaults when AWS variables are absent', () => {
+    const validated = validateSearchConfig({});
+
+    expect(validated.AWS_REGION).toBeUndefined();
+    expect(validated.AWS_USE_EMULATOR).toBe(false);
+    expect(validated.AWS_ENDPOINT_URL).toBeUndefined();
+    expect(validated.AWS_EC2_METADATA_DISABLED).toBe(false);
+    expect(validated.AWS_DISABLE_HOST_PREFIX_INJECTION).toBe(false);
+    expect(validated.AWS_S3_FORCE_PATH_STYLE).toBe(false);
+  });
+
+  it('parses AWS booleans and keeps string fields', () => {
+    const validated = validateSearchConfig({
+      AWS_REGION: 'eu-west-1',
+      AWS_USE_EMULATOR: 'true',
+      AWS_ENDPOINT_URL: 'https://127.0.0.1:9297',
+      AWS_CA_BUNDLE: '/tmp/ca.pem',
+      AWS_SHARED_CREDENTIALS_FILE: '/tmp/credentials',
+      AWS_CONFIG_FILE: '/tmp/config',
+      AWS_EC2_METADATA_DISABLED: 'true',
+      AWS_DISABLE_HOST_PREFIX_INJECTION: 'False',
+      AWS_S3_BUCKET: 'search-bucket',
+      AWS_S3_FORCE_PATH_STYLE: 'TRUE',
+      AWS_SES_FROM_ADDRESS: 'noreply@example.com',
+      AWS_SES_CONFIGURATION_SET: 'saas-prod',
+      AWS_SQS_QUEUE_URL_PREFIX: 'https://sqs.eu-west-1.amazonaws.com/123',
+    });
+
+    expect(validated.AWS_REGION).toBe('eu-west-1');
+    expect(validated.AWS_USE_EMULATOR).toBe(true);
+    expect(validated.AWS_ENDPOINT_URL).toBe('https://127.0.0.1:9297');
+    expect(validated.AWS_CA_BUNDLE).toBe('/tmp/ca.pem');
+    expect(validated.AWS_S3_FORCE_PATH_STYLE).toBe(true);
+    expect(validated.AWS_EC2_METADATA_DISABLED).toBe(true);
+    expect(validated.AWS_DISABLE_HOST_PREFIX_INJECTION).toBe(false);
+  });
+
+  it('rejects invalid AWS boolean values', () => {
+    expect(() => validateSearchConfig({ AWS_USE_EMULATOR: 'maybe' })).toThrow(
+      /Invalid search configuration/,
+    );
+  });
 });

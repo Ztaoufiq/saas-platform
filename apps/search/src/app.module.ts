@@ -8,6 +8,7 @@ import {
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
+import { awsConfig } from './config/aws-config';
 import { validateSearchConfig } from './config/search-config';
 import { buildThrottlerOptions } from './config/throttle';
 import { CorrelationModule } from './infra/correlation/correlation.module';
@@ -31,6 +32,7 @@ import { SearchModule } from './modules/search/search.module';
       isGlobal: true,
       cache: true,
       validate: validateSearchConfig,
+      load: [awsConfig],
     }),
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],

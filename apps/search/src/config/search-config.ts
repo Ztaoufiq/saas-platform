@@ -166,6 +166,96 @@ export class SearchEnvironmentVariables {
   @IsOptional()
   @IsString()
   LOG_FORMAT?: string;
+
+  // AWS platform (emulator interdit en production/staging, fail-fast au bootstrap).
+  // Credentials via la chaîne SDK/IRSA ; jamais de clés en dur dans le code.
+  // Source d'autorité des valeurs effectives : le namespace `aws.*` (aws-config.ts
+  // / buildSearchAwsConfig). Cette classe ne fait que valider/whitelister les
+  // variables brutes (les défauts ci-dessous ne constituent pas la config runtime
+  // effective).
+  @IsOptional()
+  @IsString()
+  AWS_REGION?: string;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  AWS_USE_EMULATOR: boolean = false;
+
+  @IsOptional()
+  @IsString()
+  AWS_ENDPOINT_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  AWS_CA_BUNDLE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWS_SHARED_CREDENTIALS_FILE?: string;
+
+  @IsOptional()
+  @IsString()
+  AWS_CONFIG_FILE?: string;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  AWS_EC2_METADATA_DISABLED: boolean = false;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  AWS_DISABLE_HOST_PREFIX_INJECTION: boolean = false;
+
+  @IsOptional()
+  @IsString()
+  AWS_S3_BUCKET?: string;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  AWS_S3_FORCE_PATH_STYLE: boolean = false;
+
+  @IsOptional()
+  @IsString()
+  AWS_SES_FROM_ADDRESS?: string;
+
+  @IsOptional()
+  @IsString()
+  AWS_SES_CONFIGURATION_SET?: string;
+
+  @IsOptional()
+  @IsString()
+  AWS_SQS_QUEUE_URL_PREFIX?: string;
 }
 
 export function validateSearchConfig(

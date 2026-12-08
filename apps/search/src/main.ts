@@ -5,6 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { setupSwagger } from './common/swagger';
+import { assertAwsConfigSafeInStrictEnv } from './config/aws-guard';
 import { assertJwtSecretConfiguredInStrictEnv } from './config/jwt-guard';
 import { assertThrottleEnabledInStrictEnv } from './config/throttle-guard';
 import { parseTrustProxy } from './config/trust-proxy';
@@ -36,6 +37,10 @@ async function bootstrap(): Promise<void> {
   // Fail the bootstrap in production/staging when JWT_SECRET is missing or too
   // short: serving 401s everywhere would mask the misconfiguration quietly.
   assertJwtSecretConfiguredInStrictEnv(config);
+
+  // Fail the bootstrap when unsafe AWS settings (emulator/endpoint override)
+  // are used in production/staging.
+  assertAwsConfigSafeInStrictEnv(config);
 
   app.setGlobalPrefix(`${prefix}/${version}`);
 
