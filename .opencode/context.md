@@ -165,6 +165,20 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `EMAIL_SENDER` partagées avec `QueueModule`).
 - **Validation** : DTOs class-validator (whitelist), `ValidationPipe` global,
   filtrage multi-tenant dans tous les repositories.
+- **Configuration AWS plateforme** (AWS-1) : helper framework-free
+  `packages/shared/src/config/aws.ts` (`AWS_DEFAULT_REGION='eu-west-1'`,
+  `resolveAwsEndpointUrl` fallback émulateur `https://127.0.0.1:9297`,
+  `assertAwsPlatformSafeInStrictEnv`) ; namespace `aws.*`
+  (`buildAwsConfig`/`buildSearchAwsConfig`) chargé dans API **et** search
+  (app + worker) comme **source d'autorité** des valeurs effectives ;
+  guards `assertAwsConfigSafeInStrictEnv` sur les **4 bootstraps** —
+  `AWS_USE_EMULATOR=true` ou tout `AWS_ENDPOINT_URL` refusés en
+  production/staging, endpoint **HTTPS uniquement** partout. Credentials via
+  chaîne SDK/IRSA (aucune clé en dur) ; script projet
+  `scripts/aws-emulator-env.sh` (source-able) pour l'émulateur local
+  (endpoint, CA `AWS_CA_BUNDLE`/`NODE_EXTRA_CA_CERTS`, credentials/config,
+  `AWS_EC2_METADATA_DISABLED`, `AWS_DISABLE_HOST_PREFIX_INJECTION`, unset des
+  clés statiques).
 
 ### Frontend (`apps/web`)
 - Next.js 15 App Router, React 19, TypeScript strict.
@@ -175,8 +189,8 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 95 suites / 649 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 97 suites / 674 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
-  **Search** : 34 suites / 235 tests (Jest) + 1 suite e2e.
+  **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
   (pas de Docker) → à valider en réel quand DB dispo.

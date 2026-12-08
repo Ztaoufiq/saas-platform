@@ -9,6 +9,7 @@
 ```bash
 # Démarrage local (automatisé via plugin opencode + commande manuelle)
 docker compose up -d postgres mongo redis   # Infra locale
+source scripts/aws-emulator-env.sh            # Émulateur AWS local (dev/test)
 npm run dev                                   # API + Web en parallèle
 
 # Les serveurs démarrent automatiquement à chaque nouvelle session opencode
@@ -185,6 +186,12 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 | `OUTBOX_BATCH_SIZE` | `50` | Taille batch relay outbox |
 | `OUTBOX_POLL_INTERVAL_MS` | `5000` | Intervalle poll relay |
 | `OUTBOX_MAX_ATTEMPTS` | `5` | Max tentatives avant dead-letter |
+| `AWS_REGION` | `eu-west-1` | Région AWS effective |
+| `AWS_USE_EMULATOR` | `false` | Émulateur local (interdit prod/staging) |
+| `AWS_ENDPOINT_URL` | *(non défini)* | Endpoint custom HTTPS (interdit prod/staging) |
+| `AWS_S3_BUCKET` | *(vide)* | Bucket S3 applicatif (AWS-3) |
+| `AWS_SES_FROM_ADDRESS` | *(vide)* | Expéditeur SES (AWS-5) |
+| `AWS_SQS_QUEUE_URL_PREFIX` | *(vide)* | Préfixe SQS (AWS-6, si activé) |
 
 ---
 
@@ -192,7 +199,7 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 
 | Package | Nom npm | Usage |
 |---------|---------|-------|
-| `packages/shared` | `@saas/shared` | Constantes (`QUEUES`, `REDIS_KEYS`) et types |
+| `packages/shared` | `@saas/shared` | Constantes (`QUEUES`, `REDIS_KEYS`), types et config AWS plateforme |
 | `packages/shared-auth` | `@saas/shared-auth` | Validation JWT + isolation tenant (framework-free) |
 | `packages/config` | `@saas/config` | tsconfig + ESLint partagés |
 

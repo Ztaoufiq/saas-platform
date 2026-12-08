@@ -72,6 +72,15 @@
   workflows via `core/application/ports/pagination.ts` + codec base64url.
 - **Multi-tenant** : `tenantId` propagé (JWT, header `x-tenant-id`,
   `TenantGuard`, filtrage `where: { id, tenantId }` dans tous les repos).
+- **Configuration AWS** (AWS-1) : helper framework-free
+  `packages/shared/src/config/aws.ts` (`AWS_DEFAULT_REGION='eu-west-1'`,
+  endpoint HTTPS-only, fallback émulateur `https://127.0.0.1:9297`) ;
+  namespace `aws.*` (`buildAwsConfig` API / `buildSearchAwsConfig` search)
+  chargé dans les ConfigModule app + worker = **source d'autorité** des valeurs
+  effectives (région, endpoint résolu, `s3.forcePathStyle`) ; guards
+  `assertAwsConfigSafeInStrictEnv` sur les 4 bootstraps — émulateur/endpoint
+  override refusés en production/staging. Credentials via chaîne SDK/IRSA
+  (aucune clé en dur). Émulateur local : `source scripts/aws-emulator-env.sh`.
 
 ## Infra (production)
 
@@ -84,4 +93,6 @@
 
 - Node.js >= 22, npm >= 10.
 - Docker Compose local : postgres 16, mongo 7, redis 7.
+- AWS Emulator local (dev/test) : `source scripts/aws-emulator-env.sh`
+  (endpoint `https://127.0.0.1:9297`, CA, credentials, unset des clés statiques).
 - GitLab : `.gitlab-ci.yml`.
