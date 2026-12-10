@@ -28,6 +28,7 @@ import {
 } from './config/configuration';
 import { validateConfig } from './config/env.validation';
 import { AwsModule } from './infra/aws/aws.module';
+import { ObjectStorageModule } from './infra/storage/object-storage.module';
 import { RedisCacheModule } from './infra/cache/redis-cache.module';
 import { CorrelationModule } from './infra/correlation/correlation.module';
 import { PersistenceModule } from './infra/persistence/persistence.module';
@@ -92,6 +93,7 @@ import { UsersModule } from './modules/users/users.module';
     RedisCacheModule,
     CorrelationModule,
     AwsModule,
+    ObjectStorageModule,
     AuthModule,
     HealthModule,
     MetricsModule,
