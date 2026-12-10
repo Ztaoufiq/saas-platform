@@ -81,6 +81,14 @@
   `assertAwsConfigSafeInStrictEnv` sur les 4 bootstraps — émulateur/endpoint
   override refusés en production/staging. Credentials via chaîne SDK/IRSA
   (aucune clé en dur). Émulateur local : `source scripts/aws-emulator-env.sh`.
+- **Stockage objet** (AWS-3) : port `ObjectStorage` (`OBJECT_STORAGE`,
+  `core/application/ports/object-storage.ts`) + helper domaine
+  `core/domain/object-storage-key.ts` (clés `tenants/<tenantId>/projects/<projectId>/<attachmentId>`,
+  rejet hors scope) ; adaptateur `S3ObjectStorage` (`infra/storage/`) avec
+  presign PUT/GET TTL 300 s max, `Content-Type`/`Content-Length` signés,
+  checksum SHA-256, SSE AES256, 25 MiB max, metadata bornée. Dépendance
+  `@aws-sdk/s3-request-presigner`. Aucune route HTTP (flux PENDING→ACTIVE en
+  AWS-4a/4b).
 
 ## Infra (production)
 

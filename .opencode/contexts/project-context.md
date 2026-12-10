@@ -27,6 +27,10 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 - **Projects** : CRUD, slug unique par tenant, audit. Agrégat riche
   (`Project.open` → `project.created`, transitions idempotentes, `save(entity)`
   optimiste `PROJECT.CONFLICT`, unicité de slug via `23505`).
+- **Stockage objet** (socle AWS-3) : port `ObjectStorage` tenant/projet-scopé,
+  clés `tenants/<tenantId>/projects/<projectId>/<attachmentId>` construites
+  serveur, presign PUT/GET TTL court, checksum SHA-256, SSE AES256. Le cycle
+  `ProjectAttachment` PENDING→ACTIVE et l'API/BFF arrivent en AWS-4a/4b.
 - **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
   HMAC), événements de facturation.
 - **Analytics** : métriques tenant / overview plateforme (sécurité SEC-4 :

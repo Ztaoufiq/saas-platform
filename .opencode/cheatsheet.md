@@ -56,6 +56,7 @@ cd apps/web && npm test
 │   │       │   ├── auth/             #   JWT strategy, OAuth2 client
 │   │       │   ├── n8n/              #   HttpN8nGateway + webhook guard (SSRF-safe)
 │   │       │   ├── payment/          #   Stripe adapter
+│   │       │   ├── storage/          #   S3ObjectStorage (presign, clés tenant/projet)
 │   │       │   └── email/            #   SmtpEmailSender + LoggerEmailSender
 │   │       ├── modules/              # COMPOSITION ROOT (câblage NestJS)
 │   │       │   ├── auth/             #   Controller + Module + DTOs
@@ -130,6 +131,16 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 | Réponses HTTP | **projetées** (`toUserResponseDto`, `toProjectResponseDto`…) : jamais `version`/`domainEvents` (`updatedAt` seulement s'il fait déjà partie du contrat public, ex. `Project`) |
 
 > `core/` reste **framework-free** : aucun import NestJS/TypeORM/Mongoose/BullMQ.
+
+---
+
+## Stockage objet (AWS-3) — en bref
+
+- Port `ObjectStorage` (`OBJECT_STORAGE`) : `put/get/delete/head/presignPut/presignGet`.
+- Clés **construites serveur** : `tenants/<tenantId>/projects/<projectId>/<attachmentId>` ; adaptateur `S3ObjectStorage` (`infra/storage/`), rejet fail-closed cross-tenant/projet avant tout appel S3.
+- Presign PUT : TTL **300 s max**, `Content-Type`/`Content-Length` signés, checksum SHA-256 obligatoire, SSE AES256, 25 MiB max, nom de fichier assaini.
+- Flux futur AWS-4a/4b : DB `PENDING` → `presignPut` → PUT navigateur (CORS bucket) ou BFF → `head` → `ACTIVE` ; orphelins supprimés via `delete`.
+- Aucune route HTTP dans AWS-3.
 
 ---
 

@@ -31,7 +31,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 4. **SOLID** : un module = une responsabilité, dépendre des abstractions (ports).
 5. **Tests** : unit + e2e pour chaque feature.
 
-## État actuel (2026-10-23)
+## État actuel (2026-12-10)
 
 - Monorepo npm workspaces (`apps/*`, `packages/*`) avec `packages/shared`
   (constantes, types), `packages/shared-auth` (validation JWT + isolation
@@ -186,6 +186,15 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   CA émulateur via env process) ; erreurs typées `AwsClientConfigurationError`
   / `AwsServiceError` (`isRetryableAwsError`). Aucun port core, pas de logique
   métier dans `core/`.
+- **Stockage objet** (AWS-3) : port framework-free `ObjectStorage`
+  (`OBJECT_STORAGE`) `put/get/delete/head/presignPut/presignGet` ; clés
+  strictement tenant/projet `tenants/<tenantId>/projects/<projectId>/<attachmentId>`
+  construites côté serveur, rejet fail-closed de toute clé hors scope avant
+  appel S3 ; presign PUT/GET TTL 300 s max, `Content-Type`/`Content-Length`
+  signés, checksum SHA-256 obligatoire à l'upload, SSE AES256, limite 25 MiB,
+  metadata bornée. Adaptateur `S3ObjectStorage` (`infra/storage/`) + module
+  câblé dans `AppModule` ; flux PENDING→ACTIVE et nettoyage des orphelins
+  documentés pour AWS-4a/4b. Aucune route HTTP.
 
 ### Frontend (`apps/web`)
 - Next.js 15 App Router, React 19, TypeScript strict.
@@ -196,7 +205,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 100 suites / 710 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 103 suites / 764 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
