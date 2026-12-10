@@ -195,6 +195,15 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   metadata bornée. Adaptateur `S3ObjectStorage` (`infra/storage/`) + module
   câblé dans `AppModule` ; flux PENDING→ACTIVE et nettoyage des orphelins
   documentés pour AWS-4a/4b. Aucune route HTTP.
+- **Pièces jointes projet** (AWS-4a) : agrégat `ProjectAttachment`
+  (`PENDING|ACTIVE`, `objectKey` serveur, `activate()` idempotent, invariants
+  `PROJECT_ATTACHMENT.INVALID`) ; port `ProjectAttachmentRepository`
+  (`PROJECT_ATTACHMENT_REPOSITORY`, `save` optimiste tenant+projet, list/delete
+  scopés) ; repo TypeORM + migration `1700000000013-AddProjectAttachments`
+  (enum, index tenant + composite tenant/projet). Use cases
+  `Create/List/DeleteProjectAttachment` (sans HTTP) : vérification d'appartenance
+  projet tenant-scopé, presign avec `attachmentId` serveur puis save PENDING,
+  delete S3 idempotent puis DB. `PresignPutInput.attachmentId` obligatoire.
 
 ### Frontend (`apps/web`)
 - Next.js 15 App Router, React 19, TypeScript strict.
@@ -205,7 +214,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 103 suites / 764 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 109 suites / 805 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés

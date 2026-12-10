@@ -89,6 +89,11 @@
   checksum SHA-256, SSE AES256, 25 MiB max, metadata bornée. Dépendance
   `@aws-sdk/s3-request-presigner`. Aucune route HTTP (flux PENDING→ACTIVE en
   AWS-4a/4b).
+- **Pièces jointes projet** (AWS-4a) : `ProjectAttachment` (PENDING/ACTIVE),
+  port `PROJECT_ATTACHMENT_REPOSITORY` (save optimiste tenant+projet, list/delete
+  scopés), use cases `Create/List/DeleteProjectAttachment` sans HTTP ; migration
+  `project_attachments` (index tenant + composite tenant/projet). `presignPut`
+  exige `attachmentId` serveur.
 
 ## Infra (production)
 

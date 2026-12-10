@@ -36,7 +36,7 @@ common/              # filtres, guards, decorators transverses
    `AUDIT_GATEWAY`, `EMAIL_QUEUE`, `EMAIL_SENDER`, `DOMAIN_EVENT_PUBLISHER`,
    `OUTBOX_REPOSITORY`, `TRANSACTION_MANAGER`, `ANALYTICS_SERVICE`,
    `N8N_GATEWAY`, `WORKFLOW_REPOSITORY`, `PAYMENT_GATEWAY`,
-   `METRICS_COLLECTOR`, `OBJECT_STORAGE`, etc.
+   `METRICS_COLLECTOR`, `OBJECT_STORAGE`, `PROJECT_ATTACHMENT_REPOSITORY`, etc.
 3. Les adaptateurs `infra/` implémentent les ports et sont enregistrés comme
    providers Nest (`{ provide: SYMBOL, useClass: ... }`).
 4. Les modules Nest = **composition root** uniquement (câblage), pas de logique

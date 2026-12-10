@@ -29,8 +29,11 @@ utilisateurs, données et paramètres, isolés des autres tenants.
   optimiste `PROJECT.CONFLICT`, unicité de slug via `23505`).
 - **Stockage objet** (socle AWS-3) : port `ObjectStorage` tenant/projet-scopé,
   clés `tenants/<tenantId>/projects/<projectId>/<attachmentId>` construites
-  serveur, presign PUT/GET TTL court, checksum SHA-256, SSE AES256. Le cycle
-  `ProjectAttachment` PENDING→ACTIVE et l'API/BFF arrivent en AWS-4a/4b.
+  serveur, presign PUT/GET TTL court, checksum SHA-256, SSE AES256.
+- **Pièces jointes projet** (AWS-4a, sans HTTP) : `ProjectAttachment`
+  (`PENDING|ACTIVE`) tenant+projet-scopé, clé via port `ObjectStorage`
+  (jamais client), vérification d'appartenance projet, presign→PENDING puis
+  delete S3+DB. API/BFF/confirmation ACTIVE arrivent en AWS-4b.
 - **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
   HMAC), événements de facturation.
 - **Analytics** : métriques tenant / overview plateforme (sécurité SEC-4 :

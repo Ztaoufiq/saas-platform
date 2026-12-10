@@ -33,3 +33,4 @@ Chaque scénario suit le format :
 | Validation du **format uuid v4** du header `x-tenant-id` (anti header malformé) | `tenant-header-format-validation.md` | API (unit + e2e) |
 | Login OAuth2 : **API inaccessible** → message d'erreur clair (anti attente infinie) | `oauth-login-api-unreachable.md` | Web (Vitest, composant client) |
 | Rich Domain Model (socle `AggregateRoot` + entités `Workflow`, `OutboxEntry`, `Invoice`, `Subscription`) | `rich-domain-model.md` | API (unit) |
+| Pièces jointes projet AWS-4a (domaine/persistance/use cases, S3 mocké) | `project-attachments-aws-4a.md` | API (unit) |
