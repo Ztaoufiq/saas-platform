@@ -23,6 +23,7 @@ describe('S3ObjectStorage presign (real signing, no presigner mock)', () => {
   it('presignPut generates a real signed URL that constrains content-type and content-length (default TTL 300)', async () => {
     const result = await storage.presignPut({
       ...scope,
+      attachmentId: 'attachment-1',
       fileName: 'report.pdf',
       contentType: 'application/pdf',
       contentLength: 1234,
@@ -31,9 +32,7 @@ describe('S3ObjectStorage presign (real signing, no presigner mock)', () => {
     });
 
     expect(result.method).toBe('PUT');
-    expect(result.key).toMatch(
-      /^tenants\/tenant-a\/projects\/project-a\/[A-Za-z0-9-]+$/,
-    );
+    expect(result.key).toBe('tenants/tenant-a/projects/project-a/attachment-1');
     expect(result.headers['Content-Type']).toBe('application/pdf');
     expect(result.headers['Content-Length']).toBe('1234');
 

@@ -237,6 +237,7 @@ describe('S3ObjectStorage', () => {
 
     const result = await storage.presignPut({
       ...scope,
+      attachmentId: 'attachment-1',
       fileName: '../../My Report.pdf',
       contentType: 'application/pdf',
       contentLength: 1234,
@@ -245,9 +246,7 @@ describe('S3ObjectStorage', () => {
     });
 
     expect(result.method).toBe('PUT');
-    expect(result.key).toMatch(
-      /^tenants\/tenant-a\/projects\/project-a\/[A-Za-z0-9-]+$/,
-    );
+    expect(result.key).toBe('tenants/tenant-a/projects/project-a/attachment-1');
     expect(result.fileName).toBe('My Report.pdf');
     expect(result.headers).toEqual({
       'Content-Type': 'application/pdf',
@@ -282,6 +281,7 @@ describe('S3ObjectStorage', () => {
     const storage = new S3ObjectStorage(s3, config);
     const input = {
       ...scope,
+      attachmentId: 'attachment-1',
       fileName: 'f.pdf',
       contentType: 'application/pdf',
       contentLength: 10,
@@ -308,6 +308,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: 'application/pdf',
         contentLength: 10,
@@ -350,6 +351,7 @@ describe('S3ObjectStorage', () => {
 
     await storage.presignPut({
       ...scope,
+      attachmentId: 'attachment-1',
       fileName: 'f.pdf',
       contentType: 'application/pdf',
       contentLength: 10,
@@ -622,6 +624,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: 'application/pdf',
         contentLength: 10,
@@ -639,6 +642,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: '',
         contentLength: 10,
@@ -648,6 +652,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: '   ',
         contentLength: 10,
@@ -665,6 +670,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: 'application/pdf',
         contentLength: MAX_OBJECT_SIZE_BYTES + 1,
@@ -675,6 +681,7 @@ describe('S3ObjectStorage', () => {
     await expect(
       storage.presignPut({
         ...scope,
+        attachmentId: 'attachment-1',
         fileName: 'f.pdf',
         contentType: 'application/pdf',
         contentLength: -1,
