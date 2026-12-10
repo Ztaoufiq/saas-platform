@@ -179,6 +179,13 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   (endpoint, CA `AWS_CA_BUNDLE`/`NODE_EXTRA_CA_CERTS`, credentials/config,
   `AWS_EC2_METADATA_DISABLED`, `AWS_DISABLE_HOST_PREFIX_INJECTION`, unset des
   clés statiques).
+- **Socle AWS SDK** (AWS-2) : `apps/api/src/infra/aws/` — `AwsModule`
+  (non global, composition root `AppModule`) expose `AWS_S3_CLIENT` /
+  `AWS_SES_CLIENT` (S3+SESv2, `@aws-sdk` v3) construits depuis `aws.*`
+  (endpoint conditionnel, `forcePathStyle` S3, **aucune credential statique**,
+  CA émulateur via env process) ; erreurs typées `AwsClientConfigurationError`
+  / `AwsServiceError` (`isRetryableAwsError`). Aucun port core, pas de logique
+  métier dans `core/`.
 
 ### Frontend (`apps/web`)
 - Next.js 15 App Router, React 19, TypeScript strict.
@@ -189,7 +196,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 97 suites / 674 tests (Jest). **E2E** : 11 suites / 90+ tests
+- **API** : 100 suites / 710 tests (Jest). **E2E** : 11 suites / 90+ tests
   (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
   **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
