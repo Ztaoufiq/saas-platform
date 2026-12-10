@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AUDIT_LOG_REPOSITORY } from '../../core/application/ports/audit-log.repository';
 import { INVOICE_REPOSITORY } from '../../core/application/ports/invoice.repository';
 import { OUTBOX_REPOSITORY } from '../../core/application/ports/outbox.repository';
+import { PROJECT_ATTACHMENT_REPOSITORY } from '../../core/application/ports/project-attachment.repository';
 import { PROJECT_REPOSITORY } from '../../core/application/ports/project.repository';
 import { SUBSCRIPTION_REPOSITORY } from '../../core/application/ports/subscription.repository';
 import { TENANT_REPOSITORY } from '../../core/application/ports/tenant.repository';
@@ -17,6 +18,8 @@ import { InvoiceEntity } from './typeorm/invoice.entity';
 import { TypeOrmInvoiceRepository } from './typeorm/invoice.repository';
 import { OutboxEntity } from './typeorm/outbox.entity';
 import { TypeOrmOutboxRepository } from './typeorm/outbox.repository';
+import { ProjectAttachmentEntity } from './typeorm/project-attachment.entity';
+import { TypeOrmProjectAttachmentRepository } from './typeorm/project-attachment.repository';
 import { ProjectEntity } from './typeorm/project.entity';
 import { TypeOrmProjectRepository } from './typeorm/project.repository';
 import { SubscriptionEntity } from './typeorm/subscription.entity';
@@ -47,6 +50,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
           TenantEntity,
           UserEntity,
           ProjectEntity,
+          ProjectAttachmentEntity,
           InvoiceEntity,
           SubscriptionEntity,
           WorkflowEntity,
@@ -63,6 +67,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
       TenantEntity,
       UserEntity,
       ProjectEntity,
+      ProjectAttachmentEntity,
       InvoiceEntity,
       SubscriptionEntity,
       WorkflowEntity,
@@ -85,6 +90,10 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     { provide: TENANT_REPOSITORY, useClass: TypeOrmTenantRepository },
     { provide: USER_REPOSITORY, useClass: TypeOrmUserRepository },
     { provide: PROJECT_REPOSITORY, useClass: TypeOrmProjectRepository },
+    {
+      provide: PROJECT_ATTACHMENT_REPOSITORY,
+      useClass: TypeOrmProjectAttachmentRepository,
+    },
     { provide: INVOICE_REPOSITORY, useClass: TypeOrmInvoiceRepository },
     {
       provide: SUBSCRIPTION_REPOSITORY,
@@ -100,6 +109,7 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     TENANT_REPOSITORY,
     USER_REPOSITORY,
     PROJECT_REPOSITORY,
+    PROJECT_ATTACHMENT_REPOSITORY,
     INVOICE_REPOSITORY,
     SUBSCRIPTION_REPOSITORY,
     OUTBOX_REPOSITORY,

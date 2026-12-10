@@ -4,6 +4,7 @@ import { config } from 'dotenv';
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { TenantEntity } from './src/infra/persistence/typeorm/tenant.entity.js';
 import { UserEntity } from './src/infra/persistence/typeorm/user.entity.js';
+import { ProjectAttachmentEntity } from './src/infra/persistence/typeorm/project-attachment.entity.js';
 import { ProjectEntity } from './src/infra/persistence/typeorm/project.entity.js';
 import { InvoiceEntity } from './src/infra/persistence/typeorm/invoice.entity.js';
 import { SubscriptionEntity } from './src/infra/persistence/typeorm/subscription.entity.js';
@@ -25,6 +26,7 @@ const options: DataSourceOptions = {
     TenantEntity,
     UserEntity,
     ProjectEntity,
+    ProjectAttachmentEntity,
     InvoiceEntity,
     SubscriptionEntity,
     WorkflowEntity,
