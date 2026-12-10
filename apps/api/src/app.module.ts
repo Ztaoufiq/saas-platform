@@ -27,6 +27,7 @@ import {
   workersConfig,
 } from './config/configuration';
 import { validateConfig } from './config/env.validation';
+import { AwsModule } from './infra/aws/aws.module';
 import { RedisCacheModule } from './infra/cache/redis-cache.module';
 import { CorrelationModule } from './infra/correlation/correlation.module';
 import { PersistenceModule } from './infra/persistence/persistence.module';
@@ -90,6 +91,7 @@ import { UsersModule } from './modules/users/users.module';
     QueueModule,
     RedisCacheModule,
     CorrelationModule,
+    AwsModule,
     AuthModule,
     HealthModule,
     MetricsModule,
