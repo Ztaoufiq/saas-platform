@@ -1,10 +1,11 @@
+import { MAX_OBJECT_SIZE_BYTES } from '@saas/shared';
 import type { ObjectStorageScope } from '../../domain/object-storage-key';
 
 export const OBJECT_STORAGE = Symbol('OBJECT_STORAGE');
 
 export const DEFAULT_PRESIGN_TTL_SECONDS = 300;
 export const MAX_PRESIGN_TTL_SECONDS = 300;
-export const MAX_OBJECT_SIZE_BYTES = 25 * 1024 * 1024;
+export { MAX_OBJECT_SIZE_BYTES };
 
 export type { ObjectStorageScope };
 export type ObjectStorageKeyScope = ObjectStorageScope & {

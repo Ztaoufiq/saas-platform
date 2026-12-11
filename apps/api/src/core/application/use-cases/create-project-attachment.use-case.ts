@@ -1,5 +1,7 @@
 import { ProjectAttachment } from '../../domain/project-attachment.entity';
+import { isPresignedUrlExpired } from '../../domain/object-storage-key';
 import { NotFoundError } from '../../errors/domain-error';
+import { InvalidObjectStorageRequestError } from '../../errors/object-storage.errors';
 import type {
   ObjectStorage,
   PresignedUpload,
@@ -64,8 +66,42 @@ export class CreateProjectAttachmentUseCase {
         : {}),
     });
 
+    // Fail closed when the adapter returns an already-expired signed URL (e.g.
+    // clock skew). The PENDING row is never persisted in that case.
+    assertPresignedUploadNotExpired(upload);
+
     const saved = await this.attachmentRepository.save(attachment);
 
     return { attachment: saved, upload };
+  }
+}
+
+function assertPresignedUploadNotExpired(
+  upload: PresignedUpload,
+  now: Date = new Date(),
+): void {
+  const expiresAt = Date.parse(upload.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime()) {
+    throw new InvalidObjectStorageRequestError(
+      'presigned upload URL is already expired',
+    );
+  }
+
+  let urlExpired: boolean;
+  try {
+    urlExpired = isPresignedUrlExpired(upload.url, now);
+  } catch (error) {
+    // URLs without a supported expiry parameter (e.g. non-S3 adapters in
+    // tests) fall back to the explicit `expiresAt` contract above.
+    if (error instanceof InvalidObjectStorageRequestError) {
+      return;
+    }
+    throw error;
+  }
+
+  if (urlExpired) {
+    throw new InvalidObjectStorageRequestError(
+      'presigned upload URL is already expired',
+    );
   }
 }
