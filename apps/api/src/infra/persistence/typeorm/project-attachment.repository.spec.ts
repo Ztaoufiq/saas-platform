@@ -55,6 +55,7 @@ const createAttachment = (version = 0): ProjectAttachment =>
 describe('TypeOrmProjectAttachmentRepository', () => {
   let repoMock: {
     findOne: jest.Mock;
+    find: jest.Mock;
     insert: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
@@ -66,6 +67,7 @@ describe('TypeOrmProjectAttachmentRepository', () => {
   beforeEach(() => {
     repoMock = {
       findOne: jest.fn(),
+      find: jest.fn(),
       insert: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
@@ -292,6 +294,46 @@ describe('TypeOrmProjectAttachmentRepository', () => {
           tenantId: 'not-a-uuid',
           projectId: 'project-a',
           limit: 20,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('listPendingOlderThan filters tenant+project+PENDING+createdAt', async () => {
+      const createdBefore = new Date('2026-06-01T11:30:00.000Z');
+      repoMock.find.mockResolvedValue([
+        baseRow({ id: 'attachment-1' }),
+        baseRow({ id: 'attachment-2' }),
+      ]);
+
+      const result = await repository.listPendingOlderThan({
+        tenantId: 'tenant-a',
+        projectId: 'project-a',
+        createdBefore,
+      });
+
+      expect(repoMock.find).toHaveBeenCalledWith({
+        where: {
+          tenantId: 'tenant-a',
+          projectId: 'project-a',
+          status: ProjectAttachmentStatusColumn.PENDING,
+          createdAt: expect.any(Object),
+        },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      });
+      expect(result.map((item) => item.id)).toEqual([
+        'attachment-1',
+        'attachment-2',
+      ]);
+    });
+
+    it('maps a malformed uuid on listPendingOlderThan to a BadRequestException', async () => {
+      repoMock.find.mockRejectedValue(queryFailed('22P02'));
+
+      await expect(
+        repository.listPendingOlderThan({
+          tenantId: 'not-a-uuid',
+          projectId: 'project-a',
+          createdBefore: new Date(),
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });

@@ -28,6 +28,7 @@ describe('ListProjectAttachmentsUseCase', () => {
   const attachmentRepository: ProjectAttachmentRepository = {
     findById: jest.fn(),
     listByProject: jest.fn(),
+    listPendingOlderThan: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
   };

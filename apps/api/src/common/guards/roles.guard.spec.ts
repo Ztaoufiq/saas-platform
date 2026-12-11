@@ -81,10 +81,8 @@ describe('RolesGuard', () => {
       fail('Expected ForbiddenError to be thrown');
     } catch (error) {
       expect(error).toBeInstanceOf(ForbiddenError);
-      expect((error as ForbiddenError).message).toBe(
-        'Admin or owner role required for platform overview',
-      );
-      expect((error as ForbiddenError).code).toBe('Analytics.FORBIDDEN');
+      expect((error as ForbiddenError).message).toBe('Insufficient role');
+      expect((error as ForbiddenError).code).toBe('Authorization.FORBIDDEN');
     }
   });
 });

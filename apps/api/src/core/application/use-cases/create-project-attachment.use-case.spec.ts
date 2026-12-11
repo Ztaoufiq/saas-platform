@@ -19,7 +19,7 @@ const upload: PresignedUpload = {
   url: 'https://s3.example.com/signed',
   method: 'PUT',
   headers: { 'Content-Type': 'application/pdf' },
-  expiresAt: new Date().toISOString(),
+  expiresAt: new Date(Date.now() + 60_000).toISOString(),
   fileName: 'report.pdf',
 };
 
@@ -34,6 +34,7 @@ describe('CreateProjectAttachmentUseCase', () => {
   const attachmentRepository: ProjectAttachmentRepository = {
     findById: jest.fn(),
     listByProject: jest.fn(),
+    listPendingOlderThan: jest.fn(),
     save: jest.fn(),
     delete: jest.fn(),
   };
@@ -160,6 +161,54 @@ describe('CreateProjectAttachmentUseCase', () => {
 
     await expect(useCase.execute(input)).rejects.toBeInstanceOf(NotFoundError);
     expect(objectStorage.presignPut).not.toHaveBeenCalled();
+    expect(attachmentRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects an already-expired presigned upload without persisting', async () => {
+    (objectStorage.presignPut as jest.Mock).mockResolvedValue({
+      ...upload,
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+
+    await expect(useCase.execute(input)).rejects.toMatchObject({
+      code: 'OBJECT_STORAGE.INVALID_REQUEST',
+    });
+    expect(attachmentRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects an expired presigned URL even when expiresAt is still in the future', async () => {
+    (objectStorage.presignPut as jest.Mock).mockResolvedValue({
+      ...upload,
+      url: 'https://s3.example.com/signed?X-Amz-Date=20200101T000000Z&X-Amz-Expires=300',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    await expect(useCase.execute(input)).rejects.toMatchObject({
+      code: 'OBJECT_STORAGE.INVALID_REQUEST',
+    });
+    expect(attachmentRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('falls back to expiresAt for URLs without a supported expiry parameter', async () => {
+    (objectStorage.presignPut as jest.Mock).mockResolvedValue({
+      ...upload,
+      url: 'https://s3.example.com/signed',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    await expect(useCase.execute(input)).resolves.toBeDefined();
+    expect(attachmentRepository.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an unparseable presigned expiry without persisting', async () => {
+    (objectStorage.presignPut as jest.Mock).mockResolvedValue({
+      ...upload,
+      expiresAt: 'not-a-date',
+    });
+
+    await expect(useCase.execute(input)).rejects.toMatchObject({
+      code: 'OBJECT_STORAGE.INVALID_REQUEST',
+    });
     expect(attachmentRepository.save).not.toHaveBeenCalled();
   });
 });
