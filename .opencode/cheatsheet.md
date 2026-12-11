@@ -139,8 +139,9 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 - Port `ObjectStorage` (`OBJECT_STORAGE`) : `put/get/delete/head/presignPut/presignGet`.
 - Clés **construites serveur** : `tenants/<tenantId>/projects/<projectId>/<attachmentId>` ; adaptateur `S3ObjectStorage` (`infra/storage/`), rejet fail-closed cross-tenant/projet avant tout appel S3.
 - Presign PUT : TTL **300 s max**, `Content-Type`/`Content-Length` signés, checksum SHA-256 obligatoire, SSE AES256, 25 MiB max, nom de fichier assaini, `attachmentId` serveur obligatoire.
-- Flux AWS-4a/4b : DB `PENDING` (`ProjectAttachment`) → `presignPut` → PUT navigateur (CORS bucket) ou BFF → `head` → `ACTIVE` ; orphelins supprimés via `delete`. AWS-4a = domaine/persistance/use cases sans HTTP.
-- Pièces jointes (AWS-4a) : `Create/List/DeleteProjectAttachment` (use cases) + `PROJECT_ATTACHMENT_REPOSITORY` (repo tenant+projet, conflit optimiste), migration `1700000000013-AddProjectAttachments`.
+- Flux AWS-4a/4b : DB `PENDING` (`ProjectAttachment`) → `presignPut` → PUT navigateur (CORS bucket) ou BFF → `head` → `ACTIVE` ; orphelins supprimés via `delete`/cleanup.
+- Pièces jointes (AWS-4a/4b) : `Create/List/Delete/Confirm/CleanupExpiredProjectAttachment` + `PROJECT_ATTACHMENT_REPOSITORY` (repo tenant+projet, conflit optimiste, `listPendingOlderThan`), migration `1700000000013-AddProjectAttachments`.
+- Routes (AWS-4b) : `POST/GET /projects/:projectId/attachments`, `POST .../:attachmentId/confirm`, `DELETE .../:attachmentId` — JWT+Tenant+RBAC (delete owner/admin), `objectKey` jamais exposé ; BFF `apps/web/src/app/api/projects/[id]/attachments/**`.
 
 ---
 

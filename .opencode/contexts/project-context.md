@@ -30,10 +30,12 @@ utilisateurs, données et paramètres, isolés des autres tenants.
 - **Stockage objet** (socle AWS-3) : port `ObjectStorage` tenant/projet-scopé,
   clés `tenants/<tenantId>/projects/<projectId>/<attachmentId>` construites
   serveur, presign PUT/GET TTL court, checksum SHA-256, SSE AES256.
-- **Pièces jointes projet** (AWS-4a, sans HTTP) : `ProjectAttachment`
+- **Pièces jointes projet** (AWS-4a/4b) : `ProjectAttachment`
   (`PENDING|ACTIVE`) tenant+projet-scopé, clé via port `ObjectStorage`
   (jamais client), vérification d'appartenance projet, presign→PENDING puis
-  delete S3+DB. API/BFF/confirmation ACTIVE arrivent en AWS-4b.
+  confirmation `head`→ACTIVE (idempotente), delete S3+DB et cleanup des
+  orphelins. Routes `/projects/:projectId/attachments` (JWT+Tenant+RBAC
+  explicite) + BFF Next.js ; `objectKey`/`upload.key` jamais exposés.
 - **Facturation** : entités `Invoice`/`Subscription`, webhook Stripe (guard
   HMAC), événements de facturation.
 - **Analytics** : métriques tenant / overview plateforme (sécurité SEC-4 :

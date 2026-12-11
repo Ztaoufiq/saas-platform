@@ -87,13 +87,15 @@
   rejet hors scope) ; adaptateur `S3ObjectStorage` (`infra/storage/`) avec
   presign PUT/GET TTL 300 s max, `Content-Type`/`Content-Length` signés,
   checksum SHA-256, SSE AES256, 25 MiB max, metadata bornée. Dépendance
-  `@aws-sdk/s3-request-presigner`. Aucune route HTTP (flux PENDING→ACTIVE en
-  AWS-4a/4b).
-- **Pièces jointes projet** (AWS-4a) : `ProjectAttachment` (PENDING/ACTIVE),
+  `@aws-sdk/s3-request-presigner`. Flux PENDING→ACTIVE et routes HTTP livrés
+  en AWS-4a/4b.
+- **Pièces jointes projet** (AWS-4a/4b) : `ProjectAttachment` (PENDING/ACTIVE),
   port `PROJECT_ATTACHMENT_REPOSITORY` (save optimiste tenant+projet, list/delete
-  scopés), use cases `Create/List/DeleteProjectAttachment` sans HTTP ; migration
-  `project_attachments` (index tenant + composite tenant/projet). `presignPut`
-  exige `attachmentId` serveur.
+  scopés, `listPendingOlderThan`), use cases `Create/List/Delete/Confirm/CleanupExpired` ;
+  migration `project_attachments` (index tenant + composite tenant/projet).
+  `presignPut` exige `attachmentId` serveur. API `ProjectAttachmentsController`
+  (`/projects/:projectId/attachments`, JWT+Tenant+RBAC) + BFF Next.js
+  (`lib/project-attachments.ts`).
 
 ## Infra (production)
 

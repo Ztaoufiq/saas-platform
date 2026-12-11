@@ -194,16 +194,23 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   signés, checksum SHA-256 obligatoire à l'upload, SSE AES256, limite 25 MiB,
   metadata bornée. Adaptateur `S3ObjectStorage` (`infra/storage/`) + module
   câblé dans `AppModule` ; flux PENDING→ACTIVE et nettoyage des orphelins
-  documentés pour AWS-4a/4b. Aucune route HTTP.
-- **Pièces jointes projet** (AWS-4a) : agrégat `ProjectAttachment`
+  documentés pour AWS-4a/4b. Les routes HTTP sont livrées par AWS-4b.
+- **Pièces jointes projet** (AWS-4a/4b) : agrégat `ProjectAttachment`
   (`PENDING|ACTIVE`, `objectKey` serveur, `activate()` idempotent, invariants
   `PROJECT_ATTACHMENT.INVALID`) ; port `ProjectAttachmentRepository`
   (`PROJECT_ATTACHMENT_REPOSITORY`, `save` optimiste tenant+projet, list/delete
-  scopés) ; repo TypeORM + migration `1700000000013-AddProjectAttachments`
-  (enum, index tenant + composite tenant/projet). Use cases
-  `Create/List/DeleteProjectAttachment` (sans HTTP) : vérification d'appartenance
-  projet tenant-scopé, presign avec `attachmentId` serveur puis save PENDING,
-  delete S3 idempotent puis DB. `PresignPutInput.attachmentId` obligatoire.
+  scopés, `listPendingOlderThan` pour le nettoyage) ; repo TypeORM + migration
+  `1700000000013-AddProjectAttachments` (enum, index tenant + composite
+  tenant/projet). Use cases `Create/List/Delete/Confirm/CleanupExpired` :
+  vérification d'appartenance projet tenant-scopé, presign avec `attachmentId`
+  serveur puis save PENDING, refus d'une URL présignée expirée, confirmation
+  `head` + `PENDING→ACTIVE` idempotente (`OBJECT_MISSING`/`INTEGRITY`), cleanup
+  des orphelins (S3 idempotent puis DB). API `ProjectAttachmentsController`
+  (`/projects/:projectId/attachments`, `JwtAuthGuard`+`TenantGuard`+`RolesGuard`,
+  create/list/confirm owner/admin/member, delete owner/admin) + BFF Next.js
+  (`lib/project-attachments.ts` et route handlers `app/api/projects/[id]/attachments`).
+  Réponses projetées : `objectKey`/`upload.key` jamais exposés. `PresignPutInput.attachmentId`
+  obligatoire ; `MAX_OBJECT_SIZE_BYTES` dans `@saas/shared`.
 
 ### Frontend (`apps/web`)
 - Next.js 15 App Router, React 19, TypeScript strict.
@@ -214,8 +221,8 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 109 suites / 805 tests (Jest). **E2E** : 11 suites / 90+ tests
-  (supertest, nécessite DB). **Web** : 16 fichiers / 103 tests (Vitest).
+- **API** : 113 suites / 835 tests (Jest). **E2E** : 12 suites / 110+ tests
+  (supertest, nécessite DB). **Web** : 19 fichiers / 123 tests (Vitest).
   **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
   (pas de Docker) → à valider en réel quand DB dispo.
