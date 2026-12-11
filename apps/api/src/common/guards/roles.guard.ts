@@ -22,10 +22,7 @@ export class RolesGuard implements CanActivate {
     const userRole = request.user?.role;
 
     if (!userRole || !requiredRoles.includes(userRole as UserRole)) {
-      throw new ForbiddenError(
-        'Analytics',
-        'Admin or owner role required for platform overview',
-      );
+      throw new ForbiddenError('Authorization', 'Insufficient role');
     }
 
     return true;

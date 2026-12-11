@@ -1,10 +1,11 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { LessThan, QueryFailedError, Repository } from 'typeorm';
 import type { CursorPage } from '../../../core/application/ports/pagination';
 import type {
   DeleteProjectAttachmentParams,
   FindProjectAttachmentParams,
+  ListPendingProjectAttachmentsParams,
   ListProjectAttachmentsParams,
   ProjectAttachmentRepository,
 } from '../../../core/application/ports/project-attachment.repository';
@@ -95,6 +96,25 @@ export class TypeOrmProjectAttachmentRepository
         items: pageRows.map((row) => this.toDomain(row)),
         nextCursor,
       };
+    } catch (error) {
+      throw this.mapReadError(error);
+    }
+  }
+
+  async listPendingOlderThan(
+    params: ListPendingProjectAttachmentsParams,
+  ): Promise<ProjectAttachment[]> {
+    try {
+      const rows = await this.manager().find({
+        where: {
+          tenantId: params.tenantId,
+          projectId: params.projectId,
+          status: ProjectAttachmentStatusColumn.PENDING,
+          createdAt: LessThan(params.createdBefore),
+        },
+        order: { createdAt: 'ASC', id: 'ASC' },
+      });
+      return rows.map((row) => this.toDomain(row));
     } catch (error) {
       throw this.mapReadError(error);
     }

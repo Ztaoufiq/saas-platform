@@ -13,6 +13,8 @@ import { PROJECT_REPOSITORY } from '../../core/application/ports/project.reposit
 import type { ProjectRepository } from '../../core/application/ports/project.repository';
 import { TRANSACTION_MANAGER } from '../../core/application/ports/transaction-manager';
 import type { TransactionManager } from '../../core/application/ports/transaction-manager';
+import { CleanupExpiredProjectAttachmentsUseCase } from '../../core/application/use-cases/cleanup-expired-project-attachments.use-case';
+import { ConfirmProjectAttachmentUploadUseCase } from '../../core/application/use-cases/confirm-project-attachment-upload.use-case';
 import { CreateProjectAttachmentUseCase } from '../../core/application/use-cases/create-project-attachment.use-case';
 import { CreateProjectUseCase } from '../../core/application/use-cases/create-project.use-case';
 import { DeleteProjectAttachmentUseCase } from '../../core/application/use-cases/delete-project-attachment.use-case';
@@ -21,11 +23,12 @@ import { GetProjectUseCase } from '../../core/application/use-cases/get-project.
 import { ListProjectAttachmentsUseCase } from '../../core/application/use-cases/list-project-attachments.use-case';
 import { ListProjectsUseCase } from '../../core/application/use-cases/list-projects.use-case';
 import { UpdateProjectUseCase } from '../../core/application/use-cases/update-project.use-case';
+import { ProjectAttachmentsController } from './project-attachments.controller';
 import { ProjectsController } from './projects.controller';
 
 @Module({
   imports: [QueueModule, ObjectStorageModule],
-  controllers: [ProjectsController],
+  controllers: [ProjectsController, ProjectAttachmentsController],
   providers: [
     {
       provide: CreateProjectUseCase,
@@ -98,6 +101,42 @@ import { ProjectsController } from './projects.controller';
         storage: ObjectStorage,
       ) =>
         new DeleteProjectAttachmentUseCase(
+          projectRepo,
+          attachmentRepo,
+          storage,
+        ),
+      inject: [
+        PROJECT_REPOSITORY,
+        PROJECT_ATTACHMENT_REPOSITORY,
+        OBJECT_STORAGE,
+      ],
+    },
+    {
+      provide: ConfirmProjectAttachmentUploadUseCase,
+      useFactory: (
+        projectRepo: ProjectRepository,
+        attachmentRepo: ProjectAttachmentRepository,
+        storage: ObjectStorage,
+      ) =>
+        new ConfirmProjectAttachmentUploadUseCase(
+          projectRepo,
+          attachmentRepo,
+          storage,
+        ),
+      inject: [
+        PROJECT_REPOSITORY,
+        PROJECT_ATTACHMENT_REPOSITORY,
+        OBJECT_STORAGE,
+      ],
+    },
+    {
+      provide: CleanupExpiredProjectAttachmentsUseCase,
+      useFactory: (
+        projectRepo: ProjectRepository,
+        attachmentRepo: ProjectAttachmentRepository,
+        storage: ObjectStorage,
+      ) =>
+        new CleanupExpiredProjectAttachmentsUseCase(
           projectRepo,
           attachmentRepo,
           storage,
