@@ -13,8 +13,9 @@ imagePullSecrets: []
 serviceAccount:
   create: true
   annotations: {}
-  # Pour le driver Secrets Store CSI (IRSA) :
-  #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/api-secrets-reader
+  # IRSA (AWS-7): rôle IAM assumé par ce service account via l'OIDC EKS.
+  # Renseigner l'output Terraform `api_irsa_role_arn` (aucune clé statique).
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/<project>-<env>-api-irsa
 
 service:
   type: ClusterIP
@@ -22,7 +23,10 @@ service:
   targetPort: http
 
 env:
-  # Variables non sensibles (ConfigMap).
+  # Variables non sensibles (ConfigMap). Aucun secret ici.
+  # AWS-5 (email) : EMAIL_PROVIDER=ses obligatoire en prod/staging (fail-fast
+  # applicatif) ; SES_FROM = adresse expéditrice vérifiée (identité SES).
+  # SES_CONFIGURATION_SET est optionnel (observabilité bounces/complaints).
   configMap:
     NODE_ENV: production
     PORT: "3001"
@@ -36,6 +40,14 @@ env:
     JWT_EXPIRES_IN: 15m
     REFRESH_TOKEN_EXPIRES_IN: 7d
     WEB_APP_URL: https://app.example.com
+    # AWS-5 (email) : en production/staging le bootstrap échoue (fail-fast)
+    # si EMAIL_PROVIDER!=ses ou si SES_FROM est vide. Renseigner SES_FROM
+    # (identité SES vérifiée) via surcharge d'environnement / values release.
+    EMAIL_PROVIDER: ses
+    SES_FROM: ""
+    SES_CONFIGURATION_SET: ""
+    # AWS_REGION / AWS_USE_EMULATOR / AWS_ENDPOINT_URL : voir AWS-1 (.env.example).
+    # En prod/staging AWS_USE_EMULATOR doit rester false et aucun endpoint custom.
 
   # Variables sensibles : lues depuis un Secret Kubernetes du même nom.
   # Le secret est créé soit manuellement, soit automatiquement par le driver
@@ -48,15 +60,21 @@ env:
 
 secretsStore:
   # Active le driver "Secrets Store CSI" (EKS) pour alimenter le Secret
-  # depuis AWS Secrets Manager. Nécessite le driver + un rôle IRSA qui lit
-  # le secret AWS.
+  # Kubernetes depuis AWS Secrets Manager. Nécessite le driver CSI + le
+  # provider AWS + un rôle IRSA (serviceAccount.annotations) autorisé en
+  # lecture sur l'ARN du secret (output Terraform api_secrets_read_policy_arn).
+  # Aucun secret en clair dans ce chart/values.
   enabled: false
   providerClass: aws
+  # Nom du SecretProviderClass Kubernetes (défaut: env.secretRefName).
+  secretProviderClassName: ""
   awsSecretsManager:
-    secretArn: ""   # ex. arn:aws:secretsmanager:eu-west-1:123456789012:secret:saas/api/prod
+    secretArn: ""   # ARN Secrets Manager (non sensible, mais ne pas hardcoder de vrai ARN de compte ici)
     region: ""
-  # Clés du secret AWS à synchroniser vers le Secret Kubernetes (et donc
-  # disponibles en envFrom). Doit correspondre au contenu du secret AWS.
+    # failoverRegion: ""  # optionnel (driver CSI)
+  # Clés du secret AWS à synchroniser vers le Secret Kubernetes (envFrom).
+  # Doit correspondre au contenu du secret AWS (géré hors Terraform).
+  # objectVersion (optionnel) permet de pinner une version/stage pour un rollout contrôlé.
   secretKeys:
     - POSTGRES_USER
     - POSTGRES_PASSWORD
@@ -68,6 +86,10 @@ secretsStore:
     - OAUTH_TOKEN_URL
     - OAUTH_USERINFO_URL
     - OAUTH_REDIRECT_URI
+  # Rotation CSI (resync du mount) : à configurer côté driver/helm du
+  # Secrets Store CSI (enableSecretRotation/rotationPollInterval), pas dans le
+  # CRD SecretProviderClass. La rotation du contenu secret est gérée côté
+  # Secrets Manager (placeholder Terraform enable_secrets_manager_rotation, AWS-8/AWS-9).
 
 autoscaling:
   enabled: false

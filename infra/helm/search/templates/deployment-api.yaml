@@ -79,7 +79,7 @@ spec:
             driver: secrets-store.csi.k8s.io
             readOnly: true
             volumeAttributes:
-              secretProviderClass: {{ .Values.env.secretRefName }}
+              secretProviderClass: {{ default .Values.env.secretRefName .Values.secretsStore.secretProviderClassName }}
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

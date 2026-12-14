@@ -15,8 +15,12 @@ worker:
   replicaCount: 1
 
 serviceAccount:
+  # Service account partagé par search-api ET search-worker (même identité IRSA).
   create: true
   annotations: {}
+  # IRSA (AWS-7): rôle IAM assumé par ce service account via l'OIDC EKS.
+  # Renseigner l'output Terraform `search_irsa_role_arn` (aucune clé statique).
+  #   eks.amazonaws.com/role-arn: arn:aws:iam::<ACCOUNT_ID>:role/<project>-<env>-search-irsa
   name: ""
 
 podAnnotations: {}
@@ -57,17 +61,31 @@ env:
   secretRefName: "search-secrets"
 
 secretsStore:
+  # Active le driver "Secrets Store CSI" (EKS) pour alimenter le Secret
+  # Kubernetes depuis AWS Secrets Manager. Nécessite le driver CSI + le
+  # provider AWS + un rôle IRSA (serviceAccount.annotations) autorisé en
+  # lecture sur l'ARN du secret (output Terraform search_secrets_read_policy_arn).
+  # Le service account est partagé par search-api et search-worker.
   enabled: false
   providerClass: "aws"
+  # Nom du SecretProviderClass Kubernetes (défaut: env.secretRefName).
+  secretProviderClassName: ""
   awsSecretsManager:
-    secretArn: "<SEARCH_SECRETS_ARN>"
-    region: "<AWS_REGION>"
+    secretArn: ""   # ARN Secrets Manager (non sensible, mais ne pas hardcoder de vrai ARN de compte ici)
+    region: ""
+    # failoverRegion: ""  # optionnel (driver CSI)
+  # Clés du secret AWS à synchroniser vers le Secret Kubernetes (envFrom).
+  # objectVersion (optionnel) permet de pinner une version/stage pour un rollout contrôlé.
   secretKeys:
     - ELASTICSEARCH_USER
     - ELASTICSEARCH_PASS
     - POSTGRES_RO_PASSWORD
     - JWT_SECRET
     - MONGO_URI
+  # Rotation CSI (resync du mount) : à configurer côté driver/helm du
+  # Secrets Store CSI (enableSecretRotation/rotationPollInterval), pas dans le
+  # CRD SecretProviderClass. La rotation du contenu secret est gérée côté
+  # Secrets Manager (AWS-8/AWS-9).
 
 ingress:
   enabled: false
