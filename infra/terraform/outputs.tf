@@ -73,3 +73,40 @@ output "search_master_password" {
   value       = random_password.opensearch_master.result
   sensitive   = true
 }
+
+# --- SES (email transactionnel) ---------------------------------------------
+
+output "ses_domain_identity_arn" {
+  description = "ARN de l'identité de domaine SES (vide si non configurée)"
+  value       = try(aws_sesv2_email_identity.domain[0].arn, "")
+}
+
+output "ses_email_identity_arn" {
+  description = "ARN de l'identité d'adresse SES (vide si non configurée)"
+  value       = try(aws_sesv2_email_identity.address[0].arn, "")
+}
+
+output "ses_dkim_tokens" {
+  description = "Tokens DKIM à publier en CNAME <token>._domainkey.<domaine>"
+  value       = try(aws_sesv2_email_identity.domain[0].dkim_signing_attributes[0].tokens, [])
+}
+
+output "ses_configuration_set_name" {
+  description = "Nom du configuration set SES"
+  value       = aws_sesv2_configuration_set.main.configuration_set_name
+}
+
+output "ses_configuration_set_arn" {
+  description = "ARN du configuration set SES"
+  value       = aws_sesv2_configuration_set.main.arn
+}
+
+output "ses_send_policy_arn" {
+  description = "ARN de la politique IAM least-privilege ses:SendEmail (à attacher au rôle IRSA en AWS-7)"
+  value       = aws_iam_policy.ses_send.arn
+}
+
+output "ses_send_policy_json" {
+  description = "JSON de la politique IAM least-privilege SES"
+  value       = data.aws_iam_policy_document.ses_send.json
+}

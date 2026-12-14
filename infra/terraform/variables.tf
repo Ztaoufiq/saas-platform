@@ -187,3 +187,29 @@ variable "opensearch_master_user" {
   type        = string
   default     = "saas-search-admin"
 }
+
+# --- SES (email transactionnel) ---------------------------------------------
+
+variable "ses_domain" {
+  description = "Domaine vérifié dans SES (ex: example.com). Vide = pas d'identité de domaine créée."
+  type        = string
+  default     = ""
+}
+
+variable "ses_from_address" {
+  description = "Adresse expéditrice SES (SES_FROM). Sert d'identité d'adresse quand ses_create_domain_identity=false."
+  type        = string
+  default     = ""
+}
+
+variable "ses_configuration_set_name" {
+  description = "Nom du configuration set SES (vide = <project_name>-<environment>)."
+  type        = string
+  default     = ""
+}
+
+variable "ses_create_domain_identity" {
+  description = "Crée une identité de domaine SES (Easy DKIM). false = identité d'adresse SES à la place."
+  type        = bool
+  default     = true
+}
