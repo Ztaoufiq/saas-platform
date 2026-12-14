@@ -30,8 +30,11 @@
 - **Auth** : OAuth2 Authorization Code + JWT (`passport-jwt`) ; refresh token
   rotation (opaque, SHA-256, one-time) ; logique de validation partagée dans
   `packages/shared-auth`.
-- **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
-  config SMTP optionnelle (`SMTP_HOST`).
+- **Email** : provider `EMAIL_PROVIDER=ses|smtp|logger` — `SesEmailSender`
+  (SESv2, AWS SDK v3, credentials IRSA/chaîne SDK) / `SmtpEmailSender`
+  (nodemailer) / `LoggerEmailSender`. Fallback dev/test (`SMTP_HOST`→smtp sinon
+  logger) ; **prod/staging : `EMAIL_PROVIDER=ses` + `SES_FROM` requis** (fail-fast
+  API + worker). Factory partagée `QueueModule`/`WorkerModule`.
 - **Outbox transactionnel** : `OutboxEntry` PostgreSQL + `OutboxRelayProcessor`
   (queue `outbox`, `FOR UPDATE SKIP LOCKED`, dead-letter) → fan-out `events` +
   `n8n`. Atomicité entité + outbox via le port `TransactionManager`

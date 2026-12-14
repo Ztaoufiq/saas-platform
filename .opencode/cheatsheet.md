@@ -182,12 +182,15 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 | `OAUTH_USERINFO_URL` | *(optionnel)* | URL profil utilisateur |
 | `OAUTH_REDIRECT_URI` | *(optionnel)* | Callback URL |
 | `WEB_APP_URL` | `http://localhost:3000` | URL frontend |
-| `SMTP_HOST` | *(vide = stub logger)* | Host SMTP |
+| `EMAIL_PROVIDER` | *(absent = fallback dev/test)* | `ses` \| `smtp` \| `logger` (prod/staging : `ses` obligatoire) |
+| `SES_FROM` | *(vide)* | Expéditeur SES vérifié (obligatoire si `ses` / en prod-staging) |
+| `SES_CONFIGURATION_SET` | *(vide)* | Configuration set SES (bounces/complaints) |
+| `SMTP_HOST` | *(vide = stub logger)* | Host SMTP (fallback dev/test) |
 | `SMTP_PORT` | `587` | Port SMTP |
 | `SMTP_SECURE` | `false` | SSL/TLS |
 | `SMTP_USER` | *(vide)* | User SMTP |
 | `SMTP_PASS` | *(vide)* | Password SMTP |
-| `SMTP_FROM` | `noreply@saas.local` | Adresse expéditeur |
+| `SMTP_FROM` | `noreply@saas.local` | Adresse expéditeur SMTP |
 | `THROTTLE_ENABLED` | `true` | Rate limiting on/off |
 | `THROTTLE_TTL_SECONDS` | `60` | Fenêtre rate limit |
 | `THROTTLE_LIMIT` | `100` | Max requêtes/fenêtre |

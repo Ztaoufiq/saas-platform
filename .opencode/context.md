@@ -148,8 +148,13 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `saas-monorepo-search` (Dockerfile `docker/search/`, image commune — worker
   via `command`) construite par le stage CI `docker` (`.gitlab-ci.yml`,
   `ECR_REPOSITORY_SEARCH`).
-- **Email** : `SmtpEmailSender` (nodemailer) avec fallback `LoggerEmailSender`,
-  config SMTP optionnelle (`SMTP_HOST`).
+- **Email** : provider sélectionnable `EMAIL_PROVIDER=ses|smtp|logger`
+  (`SesEmailSender` SESv2 via `AwsModule`/`AWS_SES_CLIENT`, `SmtpEmailSender`
+  nodemailer, `LoggerEmailSender`) ; fallback dev/test conservé (`SMTP_HOST` →
+  smtp, sinon logger). **Prod/staging : `EMAIL_PROVIDER=ses` + `SES_FROM`
+  obligatoires** (fail-fast au bootstrap API + worker) ; `ses` explicite sans
+  `SES_FROM` refusé aussi en dev/test. Config set SES optionnel
+  (`SES_CONFIGURATION_SET`), logs PII masqués, erreurs `AwsServiceError`.
 - **Rate limiting** : garde global `@nestjs/throttler` (IP, kill-switch
   `THROTTLE_ENABLED`, `TRUST_PROXY`).
 - **Logging structuré** : Pino + correlation IDs (`x-correlation-id`), PII
