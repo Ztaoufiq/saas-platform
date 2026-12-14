@@ -197,6 +197,35 @@ describe('validateConfig', () => {
     ).toThrow('Configuration invalide');
   });
 
+  it('treats EMAIL_PROVIDER, SES_FROM and SES_CONFIGURATION_SET as optional', () => {
+    const validated = validateConfig(validConfig);
+
+    expect(validated.EMAIL_PROVIDER).toBeUndefined();
+    expect(validated.SES_FROM).toBeUndefined();
+    expect(validated.SES_CONFIGURATION_SET).toBeUndefined();
+  });
+
+  it('normalizes EMAIL_PROVIDER and keeps SES strings', () => {
+    const validated = validateConfig({
+      ...validConfig,
+      EMAIL_PROVIDER: '  SES  ',
+      SES_FROM: 'noreply@example.com',
+      SES_CONFIGURATION_SET: 'saas-prod',
+    });
+
+    expect(validated.EMAIL_PROVIDER).toBe('ses');
+    expect(validated.SES_FROM).toBe('noreply@example.com');
+    expect(validated.SES_CONFIGURATION_SET).toBe('saas-prod');
+  });
+
+  it('treats an empty EMAIL_PROVIDER as absent and rejects unknown providers', () => {
+    expect(validateConfig({ ...validConfig, EMAIL_PROVIDER: '   ' }).EMAIL_PROVIDER).toBeUndefined();
+
+    expect(() =>
+      validateConfig({ ...validConfig, EMAIL_PROVIDER: 'sendgrid' }),
+    ).toThrow('Configuration invalide');
+  });
+
   it('accepts supported TRUST_PROXY shapes', () => {    const validValues = [
       '10',
       'true',

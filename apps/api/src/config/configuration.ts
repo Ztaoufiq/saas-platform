@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { registerAs } from '@nestjs/config';
 import type { ThrottlerModuleOptions } from '@nestjs/throttler';
+import { normalizeEmailProvider } from './email-provider';
 
 export const databaseConfig = registerAs('database', () => ({
   postgres: {
@@ -51,16 +52,38 @@ export const throttleConfig = registerAs('throttle', () => ({
   limit: Number(process.env.THROTTLE_LIMIT ?? 100),
 }));
 
-export const emailConfig = registerAs('email', () => ({
-  from: process.env.SMTP_FROM ?? 'noreply@saas.local',
-  smtp: {
-    host: process.env.SMTP_HOST ?? '',
-    port: Number(process.env.SMTP_PORT ?? 587),
-    secure: (process.env.SMTP_SECURE ?? 'false') === 'true',
-    user: process.env.SMTP_USER ?? '',
-    pass: process.env.SMTP_PASS ?? '',
-  },
-}));
+function readTrimmed(value: string | undefined): string {
+  return (value ?? '').trim();
+}
+
+export const emailConfig = registerAs('email', () => {
+  // New SES_FROM/SES_CONFIGURATION_SET win; the legacy AWS_SES_* names stay
+  // supported so existing deployments keep working across the AWS-5 rollout.
+  const sesFromAddress = readTrimmed(
+    process.env.SES_FROM ?? process.env.AWS_SES_FROM_ADDRESS,
+  );
+  const smtpFrom = readTrimmed(process.env.SMTP_FROM);
+
+  return {
+    // Undefined in dev/test keeps the legacy SMTP_HOST-based fallback.
+    provider: normalizeEmailProvider(process.env.EMAIL_PROVIDER),
+    from: sesFromAddress || smtpFrom || 'noreply@saas.local',
+    ses: {
+      fromAddress: sesFromAddress,
+      configurationSet: readTrimmed(
+        process.env.SES_CONFIGURATION_SET ??
+          process.env.AWS_SES_CONFIGURATION_SET,
+      ),
+    },
+    smtp: {
+      host: process.env.SMTP_HOST ?? '',
+      port: Number(process.env.SMTP_PORT ?? 587),
+      secure: (process.env.SMTP_SECURE ?? 'false') === 'true',
+      user: process.env.SMTP_USER ?? '',
+      pass: process.env.SMTP_PASS ?? '',
+    },
+  };
+});
 
 export const monitoringConfig = registerAs('monitoring', () => ({
   enabled: (process.env.PROMETHEUS_ENABLED ?? 'true') !== 'false',

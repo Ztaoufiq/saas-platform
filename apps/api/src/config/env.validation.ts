@@ -10,6 +10,7 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
+import { EmailProvider } from './email-provider';
 import { IsValidTrustProxy } from './trust-proxy';
 
 export enum Environment {
@@ -159,6 +160,28 @@ export class EnvironmentVariables {
     return value;
   })
   WORKERS_ENABLED: boolean = true;
+
+  // Email provider selection. Optional in development/test (legacy fallback:
+  // SMTP_HOST => smtp, otherwise logger). In production/staging EMAIL_PROVIDER
+  // must explicitly be "ses" (enforced by assertEmailConfigSafeInStrictEnv).
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value !== 'string') return value;
+    const normalized = value.trim().toLowerCase();
+    return normalized.length > 0 ? normalized : undefined;
+  })
+  @IsEnum(EmailProvider)
+  EMAIL_PROVIDER?: EmailProvider;
+
+  // SES v2 sender address (verified identity in production). The legacy
+  // AWS_SES_FROM_ADDRESS is still honored by emailConfig as a fallback.
+  @IsOptional()
+  @IsString()
+  SES_FROM?: string;
+
+  @IsOptional()
+  @IsString()
+  SES_CONFIGURATION_SET?: string;
 
   // Email (SMTP) — optional; if SMTP_HOST is empty the stub sender (logger) is used
   @IsOptional()
