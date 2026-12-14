@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import type { SESv2Client } from '@aws-sdk/client-sesv2';
 import { QUEUES } from '@saas/shared';
 import { EMAIL_SENDER } from '../../core/application/ports/email-sender';
 import {
@@ -14,6 +15,8 @@ import {
   workersConfig,
 } from '../../config/configuration';
 import { validateConfig } from '../../config/env.validation';
+import { AwsModule } from '../aws/aws.module';
+import { AWS_SES_CLIENT } from '../aws/aws.tokens';
 import { createEmailSender } from '../email/email-sender.factory';
 import { CorrelationModule } from '../correlation/correlation.module';
 import { PromClientMetricsCollector } from '../metrics/prom-client-metrics.collector';
@@ -52,6 +55,7 @@ import { WorkerLifecycleLogger } from './worker-lifecycle.logger';
     BullModule.registerQueue({ name: QUEUES.EMAIL }),
     PersistenceModule,
     CorrelationModule,
+    AwsModule,
   ],
   providers: [
     AuditProcessor,
@@ -63,8 +67,9 @@ import { WorkerLifecycleLogger } from './worker-lifecycle.logger';
     },
     {
       provide: EMAIL_SENDER,
-      useFactory: (config: ConfigService) => createEmailSender(config),
-      inject: [ConfigService],
+      useFactory: (config: ConfigService, sesClient: SESv2Client) =>
+        createEmailSender(config, { sesClient }),
+      inject: [ConfigService, AWS_SES_CLIENT],
     },
   ],
 })

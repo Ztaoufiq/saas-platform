@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { setupSwagger } from './common/swagger';
 import { assertAwsConfigSafeInStrictEnv } from './config/aws-guard';
+import { assertEmailConfigSafeInStrictEnv } from './config/email-config.guard';
 import { assertThrottleEnabledInStrictEnv } from './config/throttle-guard';
 import { parseTrustProxy } from './config/trust-proxy';
 
@@ -39,6 +40,10 @@ async function bootstrap(): Promise<void> {
   // Fail the bootstrap when unsafe AWS settings (emulator/endpoint override)
   // are used in production/staging.
   assertAwsConfigSafeInStrictEnv(config);
+
+  // Fail the bootstrap when the email provider is unsafe for the environment
+  // (production/staging require EMAIL_PROVIDER=ses with a configured SES_FROM).
+  assertEmailConfigSafeInStrictEnv(config);
 
   // Stripe webhooks require the raw body for HMAC signature verification.
   // We capture rawBody on requests to /webhooks/stripe before JSON parsing.
