@@ -110,3 +110,45 @@ output "ses_send_policy_json" {
   description = "JSON de la politique IAM least-privilege SES"
   value       = data.aws_iam_policy_document.ses_send.json
 }
+
+# --- IRSA (AWS-7) -----------------------------------------------------------
+
+output "api_irsa_role_arn" {
+  description = "ARN du rôle IAM IRSA de l'API (à référencer dans serviceAccount.annotations eks.amazonaws.com/role-arn)."
+  value       = aws_iam_role.api_irsa.arn
+}
+
+output "api_irsa_role_name" {
+  description = "Nom du rôle IAM IRSA de l'API."
+  value       = aws_iam_role.api_irsa.name
+}
+
+output "search_irsa_role_arn" {
+  description = "ARN du rôle IAM IRSA du service search (partagé search-api/search-worker)."
+  value       = aws_iam_role.search_irsa.arn
+}
+
+output "search_irsa_role_name" {
+  description = "Nom du rôle IAM IRSA du service search."
+  value       = aws_iam_role.search_irsa.name
+}
+
+output "api_secrets_read_policy_arn" {
+  description = "ARN de la policy Secrets Manager (lecture) attachée au rôle API (vide si aucun secret ARN fourni)."
+  value       = try(aws_iam_policy.api_secrets_read[0].arn, "")
+}
+
+output "search_secrets_read_policy_arn" {
+  description = "ARN de la policy Secrets Manager (lecture) attachée au rôle search (vide si aucun secret ARN fourni)."
+  value       = try(aws_iam_policy.search_secrets_read[0].arn, "")
+}
+
+output "api_s3_assets_policy_arn" {
+  description = "ARN de la policy S3 assets least-privilege attachée au rôle API."
+  value       = aws_iam_policy.api_s3_assets.arn
+}
+
+output "secrets_manager_rotation_enabled" {
+  description = "État du placeholder de rotation Secrets Manager (AWS-7)."
+  value       = var.enable_secrets_manager_rotation
+}

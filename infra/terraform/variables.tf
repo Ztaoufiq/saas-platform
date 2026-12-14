@@ -213,3 +213,111 @@ variable "ses_create_domain_identity" {
   type        = bool
   default     = true
 }
+
+# --- IRSA / Secrets Manager (AWS-7) -----------------------------------------
+
+variable "api_service_account_namespace" {
+  description = "Namespace Kubernetes du service account API (trust policy IRSA)."
+  type        = string
+  default     = "default"
+}
+
+variable "api_service_account_name" {
+  description = "Nom du service account Kubernetes API (trust policy IRSA)."
+  type        = string
+  default     = "api"
+}
+
+variable "search_service_account_namespace" {
+  description = "Namespace Kubernetes du service account search (trust policy IRSA, partagé api/worker)."
+  type        = string
+  default     = "default"
+}
+
+variable "search_service_account_name" {
+  description = "Nom du service account Kubernetes search (trust policy IRSA, partagé api/worker)."
+  type        = string
+  default     = "search"
+}
+
+variable "api_secrets_manager_secret_arns" {
+  description = "ARNs des secrets AWS Secrets Manager lisibles par l'API (GetSecretValue/DescribeSecret). Liste explicite, jamais '*'. Contenu des secrets géré hors Terraform/CSI."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for arn in var.api_secrets_manager_secret_arns :
+      can(regex("^arn:[^:]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+", arn))
+    ])
+    error_message = "Chaque entrée doit être un ARN Secrets Manager complet (arn:<partition>:secretsmanager:<region>:<account>:secret:<name>)."
+  }
+}
+
+variable "search_secrets_manager_secret_arns" {
+  description = "ARNs des secrets AWS Secrets Manager lisibles par le service search (GetSecretValue/DescribeSecret). Liste explicite, jamais '*'. Contenu des secrets géré hors Terraform/CSI."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for arn in var.search_secrets_manager_secret_arns :
+      can(regex("^arn:[^:]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+", arn))
+    ])
+    error_message = "Chaque entrée doit être un ARN Secrets Manager complet (arn:<partition>:secretsmanager:<region>:<account>:secret:<name>)."
+  }
+}
+
+variable "api_s3_object_prefix" {
+  description = "Préfixe objet S3 autorisé pour l'API (ex: tenants/). Vide = bucket entier (déconseillé)."
+  type        = string
+  default     = "tenants/"
+}
+
+variable "enable_secrets_manager_rotation" {
+  description = "Active le placeholder de rotation Secrets Manager (AWS-7). La rotation réelle (Lambda/planification par secret) est à câbler en tâche dédiée (AWS-8/AWS-9)."
+  type        = bool
+  default     = false
+}
+
+# --- CloudWatch IRSA (hook AWS-12, désactivé par défaut) --------------------
+
+variable "enable_cloudwatch_irsa" {
+  description = "Attache une policy CloudWatch least-privilege au rôle IRSA API. Réservé à AWS-12 (observabilité)."
+  type        = bool
+  default     = false
+}
+
+variable "cloudwatch_log_group_names" {
+  description = "Noms de log groups CloudWatch autorisés en écriture (AWS-12). Liste explicite."
+  type        = list(string)
+  default     = []
+}
+
+variable "cloudwatch_metrics_namespace" {
+  description = "Namespace CloudWatch autorisé pour PutMetricData (AWS-12)."
+  type        = string
+  default     = "saas-platform"
+}
+
+# --- SQS IRSA (hook AWS-6, désactivé par défaut) ----------------------------
+
+variable "enable_sqs_irsa" {
+  description = "Attache une policy SQS least-privilege au rôle IRSA API. Réservé à AWS-6 (décision SQS/SNS) ; aucune ressource SQS créée."
+  type        = bool
+  default     = false
+}
+
+variable "sqs_queue_arns" {
+  description = "ARNs des files SQS autorisées si enable_sqs_irsa=true (AWS-6). Liste explicite, jamais '*'."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition = alltrue([
+      for arn in var.sqs_queue_arns :
+      can(regex("^arn:[^:]+:sqs:[a-z0-9-]+:[0-9]{12}:.+", arn))
+    ])
+    error_message = "Chaque entrée doit être un ARN SQS complet (arn:<partition>:sqs:<region>:<account>:<queue>)."
+  }
+}
