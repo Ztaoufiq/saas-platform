@@ -148,6 +148,14 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `saas-monorepo-search` (Dockerfile `docker/search/`, image commune — worker
   via `command`) construite par le stage CI `docker` (`.gitlab-ci.yml`,
   `ECR_REPOSITORY_SEARCH`).
+- **IRSA / secrets K8s (AWS-7)** : `infra/terraform/irsa.tf` — rôles IAM par
+  service account (OIDC EKS existant) pour `api` et `search` (SA partagé
+  search-api/worker), policies least-privilege (Secrets Manager ARNs scopés,
+  S3 assets préfixe `tenants/`, SES send réutilisé) ; hooks optionnels
+  désactivés (CloudWatch AWS-12, SQS AWS-6). Charts Helm API/search :
+  `serviceAccount.annotations` (role-arn), `secretsStore`/CSI
+  `SecretProviderClass` + `secretObjects`→Secret K8s + `envFrom` optionnel
+  (`enabled:false` par défaut, aucun secret en clair).
 - **Email** : provider sélectionnable `EMAIL_PROVIDER=ses|smtp|logger`
   (`SesEmailSender` SESv2 via `AwsModule`/`AWS_SES_CLIENT`, `SmtpEmailSender`
   nodemailer, `LoggerEmailSender`) ; fallback dev/test conservé (`SMTP_HOST` →
