@@ -23,6 +23,21 @@ output "rds_port" {
   value       = aws_db_instance.postgres.port
 }
 
+output "search_reader_secret_arn" {
+  description = "ARN du secret Secrets Manager contenant les credentials PostgreSQL read-only du service search (à monter via CSI / envFrom)."
+  value       = aws_secretsmanager_secret.search_reader.arn
+}
+
+output "search_reader_secret_name" {
+  description = "Nom du secret Secrets Manager search_reader."
+  value       = aws_secretsmanager_secret.search_reader.name
+}
+
+output "search_reader_username" {
+  description = "Nom du rôle PostgreSQL read-only provisionné par Terraform pour le service search (vide si manage_search_reader_role=false)."
+  value       = var.manage_search_reader_role ? postgresql_role.search_reader[0].name : var.search_reader_username
+}
+
 output "docdb_endpoint" {
   description = "Endpoint du cluster DocumentDB"
   value       = aws_docdb_cluster.mongo.endpoint

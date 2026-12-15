@@ -60,6 +60,99 @@ variable "rds_engine_version" {
   default     = "16.4"
 }
 
+variable "rds_allocated_storage" {
+  description = "Stockage alloué RDS (GiB)"
+  type        = number
+  default     = 20
+}
+
+variable "rds_multi_az" {
+  description = "Active le Multi-AZ RDS (haute disponibilité). true recommandé en production."
+  type        = bool
+  default     = true
+}
+
+variable "rds_deletion_protection" {
+  description = "Protège l'instance RDS contre la suppression accidentelle."
+  type        = bool
+  default     = true
+}
+
+variable "rds_skip_final_snapshot" {
+  description = "Sauter le snapshot final à la suppression. false recommandé en production."
+  type        = bool
+  default     = false
+}
+
+variable "rds_apply_immediately" {
+  description = "Appliquer les changements RDS immédiatement (sinon fenêtre de maintenance)."
+  type        = bool
+  default     = false
+}
+
+variable "rds_backup_retention_period" {
+  description = "Rétention des backups RDS en jours (PITR). >= 7 recommandé."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.rds_backup_retention_period >= 7 && var.rds_backup_retention_period <= 35
+    error_message = "rds_backup_retention_period doit être entre 7 et 35 jours (PITR)."
+  }
+}
+
+variable "rds_backup_window" {
+  description = "Fenêtre de backup RDS (UTC)"
+  type        = string
+  default     = "03:00-04:00"
+}
+
+variable "rds_maintenance_window" {
+  description = "Fenêtre de maintenance RDS (UTC)"
+  type        = string
+  default     = "sun:04:00-sun:05:00"
+}
+
+variable "rds_parameter_group_family" {
+  description = "Famille du parameter group PostgreSQL"
+  type        = string
+  default     = "postgres16"
+}
+
+variable "rds_ca_cert_identifier" {
+  description = "Identifiant du certificat CA RDS (TLS). Laisser null pour le défaut provider/AWS."
+  type        = string
+  default     = null
+}
+
+variable "search_reader_username" {
+  description = "Nom du rôle PostgreSQL read-only utilisé par le service search."
+  type        = string
+  default     = "search_reader"
+
+  validation {
+    condition     = can(regex("^[a-z_][a-z0-9_]{0,62}$", var.search_reader_username))
+    error_message = "search_reader_username doit être un identifiant PostgreSQL valide (snake_case)."
+  }
+}
+
+variable "search_reader_secret_recovery_window_days" {
+  description = "Délai de recovery du secret Secrets Manager search_reader (0 pour suppression immédiate en dev)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.search_reader_secret_recovery_window_days == 0 || (var.search_reader_secret_recovery_window_days >= 7 && var.search_reader_secret_recovery_window_days <= 30)
+    error_message = "search_reader_secret_recovery_window_days doit valoir 0 ou être compris entre 7 et 30."
+  }
+}
+
+variable "manage_search_reader_role" {
+  description = "Crée le rôle/grants PostgreSQL search_reader via le provider postgresql. Mettre false lors du 1er apply bootstrap (RDS pas encore joignable) puis true au 2e apply depuis un runner ayant accès réseau à RDS."
+  type        = bool
+  default     = true
+}
+
 variable "docdb_instance_class" {
   description = "Classe d'instance DocumentDB"
   type        = string
