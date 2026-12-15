@@ -202,15 +202,44 @@ describe('CreateSearchReaderRole1700000000007', () => {
     expect(sql[1]).toBe('DROP ROLE IF EXISTS search_reader');
   });
 
-  it('requires SEARCH_READER_PASSWORD in production and staging', async () => {
-    for (const nodeEnv of ['production', 'staging']) {
-      process.env.NODE_ENV = nodeEnv;
-      const { runner, executed } = createQueryRunner({ roleExists: true });
+  it('skips explicitly in production and staging (role provisioned by Terraform on RDS)', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      for (const nodeEnv of ['production', 'staging']) {
+        process.env.NODE_ENV = nodeEnv;
+        delete process.env.SEARCH_READER_PASSWORD;
+        const { runner, executed } = createQueryRunner({ roleExists: true });
 
-      await expect(migration.up(runner)).rejects.toThrow(
-        /SEARCH_READER_PASSWORD is required/,
+        await expect(migration.up(runner)).resolves.toBeUndefined();
+        expect(executed).toHaveLength(0);
+      }
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Skipping search_reader role provisioning'),
       );
-      expect(executed).toHaveLength(0);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Terraform'),
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('skips down() in production and staging (role managed by Terraform)', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      for (const nodeEnv of ['production', 'staging']) {
+        process.env.NODE_ENV = nodeEnv;
+        const { runner, executed } = createQueryRunner({ roleExists: true });
+
+        await expect(migration.down(runner)).resolves.toBeUndefined();
+        expect(executed).toHaveLength(0);
+      }
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Skipping search_reader role drop'),
+      );
+    } finally {
+      warnSpy.mockRestore();
     }
   });
 

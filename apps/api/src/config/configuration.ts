@@ -10,6 +10,14 @@ export const databaseConfig = registerAs('database', () => ({
     username: process.env.POSTGRES_USER ?? 'saas',
     password: process.env.POSTGRES_PASSWORD ?? 'saas',
     database: process.env.POSTGRES_DB ?? 'saas',
+    ssl: (process.env.POSTGRES_SSL ?? 'false').trim().toLowerCase() === 'true',
+    sslRejectUnauthorized:
+      (process.env.POSTGRES_SSL_REJECT_UNAUTHORIZED ?? 'true').trim().toLowerCase() !== 'false',
+    sslCa: process.env.POSTGRES_SSL_CA ?? '',
+    sslCaPath: process.env.POSTGRES_SSL_CA_PATH ?? '',
+    poolMax: Number(process.env.POSTGRES_POOL_MAX ?? 10),
+    poolIdleTimeoutMs: Number(process.env.POSTGRES_POOL_IDLE_TIMEOUT_MS ?? 30_000),
+    poolConnectionTimeoutMs: Number(process.env.POSTGRES_POOL_CONNECTION_TIMEOUT_MS ?? 5_000),
   },
   mongoUri: process.env.MONGO_URI ?? 'mongodb://localhost:27017/saas',
 }));

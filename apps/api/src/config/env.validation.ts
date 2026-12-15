@@ -50,6 +50,56 @@ export class EnvironmentVariables {
   @IsString()
   POSTGRES_DB: string = 'saas';
 
+  // PostgreSQL TLS/pool (RDS-compatible). SSL is off by default to preserve
+  // local development; in production RDS should be used with SSL enabled and a
+  // CA bundle (POSTGRES_SSL_CA_PATH) mounted by the platform/Helm.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  POSTGRES_SSL: boolean = false;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  POSTGRES_SSL_REJECT_UNAUTHORIZED: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  POSTGRES_SSL_CA?: string;
+
+  @IsOptional()
+  @IsString()
+  POSTGRES_SSL_CA_PATH?: string;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_POOL_MAX: number = 10;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_POOL_IDLE_TIMEOUT_MS: number = 30_000;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_POOL_CONNECTION_TIMEOUT_MS: number = 5_000;
+
   @IsString()
   MONGO_URI: string = 'mongodb://localhost:27017/saas';
 

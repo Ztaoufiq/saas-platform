@@ -14,6 +14,7 @@ import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import { WORKFLOW_REPOSITORY } from '../../core/application/ports/workflow.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
+import { buildPostgresConnectionOptions } from '../../config/postgres-options';
 import { InvoiceEntity } from './typeorm/invoice.entity';
 import { TypeOrmInvoiceRepository } from './typeorm/invoice.repository';
 import { OutboxEntity } from './typeorm/outbox.entity';
@@ -39,29 +40,35 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get<string>('database.postgres.host'),
-        port: config.get<number>('database.postgres.port'),
-        username: config.get<string>('database.postgres.username'),
-        password: config.get<string>('database.postgres.password'),
-        database: config.get<string>('database.postgres.database'),
-        entities: [
-          TenantEntity,
-          UserEntity,
-          ProjectEntity,
-          ProjectAttachmentEntity,
-          InvoiceEntity,
-          SubscriptionEntity,
-          WorkflowEntity,
-          OutboxEntity,
-        ],
-        autoLoadEntities: true,
-        // Schema is managed exclusively by TypeORM migrations (run via
-        // `npm run migration:run`). Auto-sync is always disabled to avoid
-        // implicit schema changes in any environment.
-        synchronize: false,
-      }),
+      useFactory: (config: ConfigService) => {
+        const connection = buildPostgresConnectionOptions(process.env);
+        return {
+          type: 'postgres',
+          host: config.get<string>('database.postgres.host'),
+          port: config.get<number>('database.postgres.port'),
+          username: config.get<string>('database.postgres.username'),
+          password: config.get<string>('database.postgres.password'),
+          database: config.get<string>('database.postgres.database'),
+          // RDS-compatible TLS/pool. SSL is disabled by default for local dev.
+          ssl: connection.ssl,
+          extra: connection.extra,
+          entities: [
+            TenantEntity,
+            UserEntity,
+            ProjectEntity,
+            ProjectAttachmentEntity,
+            InvoiceEntity,
+            SubscriptionEntity,
+            WorkflowEntity,
+            OutboxEntity,
+          ],
+          autoLoadEntities: true,
+          // Schema is managed exclusively by TypeORM migrations (run via
+          // `npm run migration:run`). Auto-sync is always disabled to avoid
+          // implicit schema changes in any environment.
+          synchronize: false,
+        };
+      },
     }),
     TypeOrmModule.forFeature([
       TenantEntity,

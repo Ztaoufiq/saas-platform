@@ -45,6 +45,16 @@ export class CreateSearchReaderRole1700000000007 implements MigrationInterface {
   name = 'CreateSearchReaderRole1700000000007';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // Production/staging (RDS): the role is provisioned by Terraform using the
+    // platform superuser because the migration role is not CREATEROLE on RDS.
+    // Skip explicitly to keep this migration safe/idempotent in strict envs.
+    if (this.isStrictEnv()) {
+      console.warn(
+        '[migration:1700000000007] Skipping search_reader role provisioning in production/staging: the role is provisioned by Terraform (RDS non-superuser).',
+      );
+      return;
+    }
+
     // Both are resolved before any query so a misconfiguration fails fast.
     const role = this.role();
     const password = this.password();
@@ -90,6 +100,13 @@ export class CreateSearchReaderRole1700000000007 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    if (this.isStrictEnv()) {
+      console.warn(
+        '[migration:1700000000007] Skipping search_reader role drop in production/staging: the role is managed by Terraform (RDS non-superuser).',
+      );
+      return;
+    }
+
     const role = this.role();
 
     // Idempotent: when the role is absent, DROP OWNED BY would fail and would
