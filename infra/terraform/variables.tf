@@ -165,6 +165,75 @@ variable "docdb_engine_version" {
   default     = "5.0.0"
 }
 
+variable "docdb_instance_count" {
+  description = "Nombre d'instances DocumentDB (>=2 recommandé: 1 writer + >=1 reader, Multi-AZ). "
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.docdb_instance_count >= 2 && var.docdb_instance_count <= 16
+    error_message = "docdb_instance_count doit être entre 2 et 16 (Multi-AZ / HA). "
+  }
+}
+
+variable "docdb_parameter_group_family" {
+  description = "Famille du parameter group DocumentDB"
+  type        = string
+  default     = "docdb5.0"
+}
+
+variable "docdb_deletion_protection" {
+  description = "Protège le cluster DocumentDB contre la suppression accidentelle."
+  type        = bool
+  default     = true
+}
+
+variable "docdb_skip_final_snapshot" {
+  description = "Sauter le snapshot final à la suppression. false recommandé en production."
+  type        = bool
+  default     = false
+}
+
+variable "docdb_apply_immediately" {
+  description = "Appliquer les changements DocumentDB immédiatement (sinon fenêtre de maintenance)."
+  type        = bool
+  default     = false
+}
+
+variable "docdb_backup_retention_period" {
+  description = "Rétention des backups DocumentDB en jours (PITR). >= 7 recommandé."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.docdb_backup_retention_period >= 7 && var.docdb_backup_retention_period <= 35
+    error_message = "docdb_backup_retention_period doit être entre 7 et 35 jours (PITR)."
+  }
+}
+
+variable "docdb_backup_window" {
+  description = "Fenêtre de backup DocumentDB (UTC)"
+  type        = string
+  default     = "04:00-05:00"
+}
+
+variable "docdb_maintenance_window" {
+  description = "Fenêtre de maintenance DocumentDB (UTC)"
+  type        = string
+  default     = "sun:05:00-sun:06:00"
+}
+
+variable "docdb_secret_recovery_window_days" {
+  description = "Délai de recovery du secret Secrets Manager DocumentDB (0 pour suppression immédiate en dev)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.docdb_secret_recovery_window_days == 0 || (var.docdb_secret_recovery_window_days >= 7 && var.docdb_secret_recovery_window_days <= 30)
+    error_message = "docdb_secret_recovery_window_days doit valoir 0 ou être compris entre 7 et 30."
+  }
+}
+
 variable "redis_node_type" {
   description = "Type de noeud ElastiCache Redis"
   type        = string

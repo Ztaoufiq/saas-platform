@@ -11,7 +11,7 @@ Ce dossier déclare l'infrastructure AWS de production de la plateforme :
 | `vpc.tf`           | VPC, 2 AZ, sous-réseaux public/privé, IGW, NAT, routage.       |
 | `security-groups.tf` | SGs EKS, bases de données, OpenSearch (jamais 0.0.0.0/0).      |
 | `rds.tf`           | Instance RDS PostgreSQL 16 (privée).                           |
-| `documentdb.tf`    | Cluster DocumentDB (moteur mongodb).                           |
+| `documentdb.tf`    | Cluster DocumentDB (moteur mongodb, Multi-AZ >=2, TLS, PITR, secret SM). |
 | `elasticache.tf`   | Cluster ElastiCache Redis 7.                                   |
 | `s3.tf`            | Bucket assets privé + bucket/table du backend tfstate.         |
 | `eks.tf`           | Cluster EKS, addons, IAM, node group privé, OIDC.              |
@@ -100,3 +100,10 @@ Prérequis :
 **Choix important** : aucun provider PostgreSQL n'est configuré dans Terraform. Le RDS étant privé et non joignable depuis le runner CI/Terraform, la création du rôle `search_reader` est volontairement portée par les migrations TypeORM de l'API. Cela évite tout accès réseau depuis le runner vers la base privée et s'aligne sur le pattern existant (migrations versionnées).
 
 Les outputs principaux liés au search : `search_endpoint` (endpoint HTTPS OpenSearch) et `ecr_repository_search_url` (repository ECR de l'image search). Le mot de passe master OpenSearch (`search_master_password`) est généré via `random_password` (state chiffré S3). Il doit être poussé dans AWS Secrets Manager sous la clé `ELASTICSEARCH_PASS` (avec `ELASTICSEARCH_USER = var.opensearch_master_user`) pour être consommé par le Secret CSI `search-secrets`.
+
+## DocumentDB (Mongo-compatible) — production
+
+`documentdb.tf` provisionne un cluster DocumentDB **durci** : >= 2 instances (`docdb_instance_count`, writer + reader, Multi-AZ), `deletion_protection`, snapshot final déterministe (`skip_final_snapshot=false` par défaut), rétention des backups >= 7 jours (PITR), stockage chiffré, accès privé (subnets privés + SG EKS-only). Le TLS est **activé explicitement** via un parameter group (`tls=enabled`, défense en profondeur).
+
+Les credentials sont générés (`random_password`) et stockés dans AWS Secrets Manager (`<name>/docdb`, output `docdb_secret_arn`) — jamais en output Terraform. Le secret contient l'URI et les variables `MONGO_*` (TLS, `MONGO_RETRY_WRITES=false` car DocumentDB ne supporte pas les retryable writes, `MONGO_REPLICA_SET=rs0`, `MONGO_READ_PREFERENCE=secondaryPreferred`). Le **CA bundle Amazon** (global/RDS bundle) doit être monté en fichier par la plateforme (Helm/CSI) et référencé via `MONGO_TLS_CA_PATH` (ex. `/etc/ssl/certs/global-bundle.pem`) ; `MONGO_TLS_CA_PATH` est volontairement vide dans le secret car le montage est géré côté plateforme (AWS-7).
+

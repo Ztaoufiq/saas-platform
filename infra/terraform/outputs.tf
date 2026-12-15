@@ -48,6 +48,16 @@ output "docdb_port" {
   value       = aws_docdb_cluster.mongo.port
 }
 
+output "docdb_secret_arn" {
+  description = "ARN du secret Secrets Manager contenant les credentials DocumentDB (à monter via CSI / envFrom)."
+  value       = aws_secretsmanager_secret.docdb.arn
+}
+
+output "docdb_secret_name" {
+  description = "Nom du secret Secrets Manager DocumentDB."
+  value       = aws_secretsmanager_secret.docdb.name
+}
+
 output "redis_endpoint" {
   description = "Endpoint du cluster ElastiCache Redis"
   value       = "${aws_elasticache_cluster.redis.cache_nodes[0].address}:${aws_elasticache_cluster.redis.cache_nodes[0].port}"
