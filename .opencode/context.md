@@ -136,7 +136,12 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   parameter group) ; connexions app/search TLS+pool configurables (SSL off par
   défaut en dev local, `rejectUnauthorized` par défaut).
 - **MongoDB/DocumentDB** (Mongoose) : audit logs ; dédup des événements indexés
-  (`search_processed_events`, côté search).
+  (`search_processed_events`, côté search). Connexion compatible DocumentDB
+  (helper `mongo-options` API/search) : TLS + CA bundle (chemin fichier),
+  `retryWrites=false` par défaut, `replicaSet/readPreference/directConnection`
+  configurables ; défauts dev locaux préservés (TLS off). Terraform DocumentDB
+  prod-ready (>=2 instances, parameter group `tls=enabled`, deletion protection,
+  PITR/backups, secret SM ; `MONGO_TLS_CA_PATH` à fournir au déploiement).
 - **Redis** : cache (cache-manager + Keyv), files BullMQ, refresh tokens,
   échange one-time OAuth2.
 - **Elasticsearch** (service search) : moteur d'index/recherche ; local
