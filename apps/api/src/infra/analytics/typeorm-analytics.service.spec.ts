@@ -171,6 +171,42 @@ describe('TypeOrmAnalyticsService', () => {
 
       expect(auditModel.countDocuments).toHaveBeenCalledWith({ tenantId: 't1' });
     });
+
+    it('uses DocumentDB 5.0 / Mongo 4.0 compatible aggregation stages only (match/group/sort)', async () => {
+      (dataSource.query as jest.Mock)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      const aggregateExec = jest.fn().mockResolvedValue([
+        { _id: { action: 'project.created', resource: 'project' }, count: 2 },
+      ]);
+      (auditModel.aggregate as jest.Mock).mockReturnValue({ exec: aggregateExec });
+      (auditModel.countDocuments as jest.Mock).mockReturnValue({
+        exec: jest.fn().mockResolvedValue(2),
+      });
+
+      const result = await service.getTenantActivity('tenant-x');
+
+      // The aggregation must stay within the DocumentDB-supported subset used here:
+      // $match (equality) + $group ($sum) + $sort. No $lookup/$facet/$setWindowFields/etc.
+      const pipeline = (auditModel.aggregate as jest.Mock).mock.calls[0][0];
+      expect(pipeline).toEqual([
+        { $match: { tenantId: 'tenant-x' } },
+        {
+          $group: {
+            _id: { action: '$action', resource: '$resource' },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { count: -1 } },
+      ]);
+      expect(Object.keys(pipeline[0].$match)).toEqual(['tenantId']);
+      expect(auditModel.countDocuments).toHaveBeenCalledWith({ tenantId: 'tenant-x' });
+      expect(result.auditBreakdown).toEqual([
+        { action: 'project.created', resource: 'project', count: 2 },
+      ]);
+      expect(result.totalAuditLogs).toBe(2);
+    });
   });
 
   describe('getTenantTrends', () => {

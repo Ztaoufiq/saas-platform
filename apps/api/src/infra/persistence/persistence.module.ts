@@ -14,6 +14,7 @@ import { USER_REPOSITORY } from '../../core/application/ports/user.repository';
 import { WORKFLOW_REPOSITORY } from '../../core/application/ports/workflow.repository';
 import { AuditLogRepository } from './mongoose/audit-log.repository';
 import { AuditLog, AuditLogSchema } from './mongoose/schemas/audit-log.schema';
+import { buildMongoConnectionOptions } from '../../config/mongo-options';
 import { buildPostgresConnectionOptions } from '../../config/postgres-options';
 import { InvoiceEntity } from './typeorm/invoice.entity';
 import { TypeOrmInvoiceRepository } from './typeorm/invoice.repository';
@@ -83,9 +84,20 @@ import { TypeOrmWorkflowRepository } from './typeorm/workflow.repository';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('database.mongoUri'),
-      }),
+      useFactory: (config: ConfigService) => {
+        // buildMongoConnectionOptions reads TLS/retryWrites/topology from env.
+        // The URI comes from validated config (same source of truth) with a
+        // safe local default; the helper never logs the URI (may contain creds).
+        const mongo = buildMongoConnectionOptions({
+          ...process.env,
+          MONGO_URI:
+            config.get<string>('database.mongoUri') ?? process.env.MONGO_URI,
+        });
+        return {
+          uri: mongo.uri,
+          ...mongo.options,
+        };
+      },
     }),
     MongooseModule.forFeature([
       { name: AuditLog.name, schema: AuditLogSchema },

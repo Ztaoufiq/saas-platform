@@ -20,6 +20,18 @@ export const databaseConfig = registerAs('database', () => ({
     poolConnectionTimeoutMs: Number(process.env.POSTGRES_POOL_CONNECTION_TIMEOUT_MS ?? 5_000),
   },
   mongoUri: process.env.MONGO_URI ?? 'mongodb://localhost:27017/saas',
+  mongo: {
+    tls: (process.env.MONGO_TLS ?? 'false').trim().toLowerCase() === 'true',
+    tlsRejectUnauthorized:
+      (process.env.MONGO_TLS_REJECT_UNAUTHORIZED ?? 'true').trim().toLowerCase() !== 'false',
+    tlsCa: process.env.MONGO_TLS_CA ?? '',
+    tlsCaPath: process.env.MONGO_TLS_CA_PATH ?? '',
+    // DocumentDB does not support retryWrites=true; default false is safe everywhere.
+    retryWrites: (process.env.MONGO_RETRY_WRITES ?? 'false').trim().toLowerCase() === 'true',
+    replicaSet: process.env.MONGO_REPLICA_SET ?? '',
+    readPreference: process.env.MONGO_READ_PREFERENCE ?? '',
+    directConnection: (process.env.MONGO_DIRECT_CONNECTION ?? '').trim().toLowerCase(),
+  },
 }));
 
 export const redisConfig = registerAs('redis', () => ({
