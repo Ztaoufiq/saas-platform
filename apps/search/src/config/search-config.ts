@@ -136,6 +136,55 @@ export class SearchEnvironmentVariables {
   @IsString()
   POSTGRES_RO_DB: string = 'saas';
 
+  // PostgreSQL TLS/pool for the READ-ONLY search connection (RDS-compatible).
+  // SSL is off by default to preserve local dev.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  POSTGRES_RO_SSL: boolean = false;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  POSTGRES_RO_SSL_REJECT_UNAUTHORIZED: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  POSTGRES_RO_SSL_CA?: string;
+
+  @IsOptional()
+  @IsString()
+  POSTGRES_RO_SSL_CA_PATH?: string;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_RO_POOL_MAX: number = 10;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_RO_POOL_IDLE_TIMEOUT_MS: number = 30_000;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  POSTGRES_RO_POOL_CONNECTION_TIMEOUT_MS: number = 5_000;
+
   // Dedup marker TTL (seconds): bounds the crash-window between checkAndMark
   // and the successful Elasticsearch upsert. Default 7 days.
   @IsNumber()

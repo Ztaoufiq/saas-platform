@@ -9,6 +9,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
 import { awsConfig } from './config/aws-config';
+import { buildSearchPostgresConnectionOptions } from './config/postgres-options';
 import { validateSearchConfig } from './config/search-config';
 import { buildThrottlerOptions } from './config/throttle';
 import { CorrelationModule } from './infra/correlation/correlation.module';
@@ -41,18 +42,24 @@ import { SearchModule } from './modules/search/search.module';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get<string>('POSTGRES_RO_HOST', 'localhost'),
-        port: config.get<number>('POSTGRES_RO_PORT', 5432),
-        username: config.get<string>('POSTGRES_RO_USER', 'search_reader'),
-        password: config.get<string>('POSTGRES_RO_PASSWORD', 'search_reader'),
-        database: config.get<string>('POSTGRES_RO_DB', 'saas'),
-        entities: [ReadUserEntity, ReadProjectEntity, ReadInvoiceEntity],
-        // synchronize:false — the search service NEVER writes to Postgres; the
-        // `search_reader` role enforces read-only at the database level.
-        synchronize: false,
-      }),
+      useFactory: (config: ConfigService) => {
+        const connection = buildSearchPostgresConnectionOptions(process.env);
+        return {
+          type: 'postgres',
+          host: config.get<string>('POSTGRES_RO_HOST', 'localhost'),
+          port: config.get<number>('POSTGRES_RO_PORT', 5432),
+          username: config.get<string>('POSTGRES_RO_USER', 'search_reader'),
+          password: config.get<string>('POSTGRES_RO_PASSWORD', 'search_reader'),
+          database: config.get<string>('POSTGRES_RO_DB', 'saas'),
+          // RDS-compatible TLS/pool. SSL is disabled by default for local dev.
+          ssl: connection.ssl,
+          extra: connection.extra,
+          entities: [ReadUserEntity, ReadProjectEntity, ReadInvoiceEntity],
+          // synchronize:false — the search service NEVER writes to Postgres; the
+          // `search_reader` role enforces read-only at the database level.
+          synchronize: false,
+        };
+      },
     }),
     CorrelationModule,
     MetricsModule,
