@@ -15,6 +15,7 @@ import {
 } from '../../core/application/ports/search-enricher';
 import { IndexEventUseCase } from '../../core/application/use-cases/index-event.use-case';
 import { awsConfig } from '../../config/aws-config';
+import { buildSearchMongoConnectionOptions } from '../../config/mongo-options';
 import { buildSearchPostgresConnectionOptions } from '../../config/postgres-options';
 import { validateSearchConfig } from '../../config/search-config';
 import { CorrelationModule } from '../correlation/correlation.module';
@@ -62,9 +63,18 @@ import { ElasticsearchModule } from '../search/elasticsearch.module';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('MONGO_URI', 'mongodb://localhost:27017/search'),
-      }),
+      useFactory: (config: ConfigService) => {
+        // buildSearchMongoConnectionOptions reads TLS/retryWrites/topology from env.
+        // The URI comes from validated config; the helper never logs the URI.
+        const mongo = buildSearchMongoConnectionOptions({
+          ...process.env,
+          MONGO_URI: config.get<string>('MONGO_URI') ?? process.env.MONGO_URI,
+        });
+        return {
+          uri: mongo.uri,
+          ...mongo.options,
+        };
+      },
     }),
     MongooseModule.forFeatureAsync([
       {

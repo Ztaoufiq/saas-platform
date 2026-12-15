@@ -126,6 +126,47 @@ describe('validateSearchConfig', () => {
     ).toThrow(/Invalid search configuration/);
   });
 
+  it('applies Mongo/DocumentDB defaults when mongo TLS vars are absent', () => {
+    const validated = validateSearchConfig({});
+
+    expect(validated.MONGO_TLS).toBe(false);
+    expect(validated.MONGO_TLS_REJECT_UNAUTHORIZED).toBe(true);
+    expect(validated.MONGO_TLS_CA).toBeUndefined();
+    expect(validated.MONGO_TLS_CA_PATH).toBeUndefined();
+    expect(validated.MONGO_RETRY_WRITES).toBe(false);
+    expect(validated.MONGO_REPLICA_SET).toBeUndefined();
+    expect(validated.MONGO_READ_PREFERENCE).toBeUndefined();
+    expect(validated.MONGO_DIRECT_CONNECTION).toBeUndefined();
+  });
+
+  it('parses Mongo/DocumentDB TLS/topology variables', () => {
+    const validated = validateSearchConfig({
+      MONGO_TLS: 'true',
+      MONGO_TLS_REJECT_UNAUTHORIZED: 'false',
+      MONGO_TLS_CA: 'pem',
+      MONGO_TLS_CA_PATH: '/etc/ssl/certs/global-bundle.pem',
+      MONGO_RETRY_WRITES: 'false',
+      MONGO_REPLICA_SET: 'rs0',
+      MONGO_READ_PREFERENCE: 'secondaryPreferred',
+      MONGO_DIRECT_CONNECTION: 'false',
+    });
+
+    expect(validated.MONGO_TLS).toBe(true);
+    expect(validated.MONGO_TLS_REJECT_UNAUTHORIZED).toBe(false);
+    expect(validated.MONGO_TLS_CA).toBe('pem');
+    expect(validated.MONGO_TLS_CA_PATH).toBe('/etc/ssl/certs/global-bundle.pem');
+    expect(validated.MONGO_RETRY_WRITES).toBe(false);
+    expect(validated.MONGO_REPLICA_SET).toBe('rs0');
+    expect(validated.MONGO_READ_PREFERENCE).toBe('secondaryPreferred');
+    expect(validated.MONGO_DIRECT_CONNECTION).toBe('false');
+  });
+
+  it('rejects invalid Mongo boolean values', () => {
+    expect(() => validateSearchConfig({ MONGO_TLS: 'maybe' })).toThrow(
+      /Invalid search configuration/,
+    );
+  });
+
   it('applies AWS defaults when AWS variables are absent', () => {
     const validated = validateSearchConfig({});
 

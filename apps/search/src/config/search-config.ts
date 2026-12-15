@@ -99,6 +99,75 @@ export class SearchEnvironmentVariables {
   @IsString()
   MONGO_URI: string = 'mongodb://localhost:27017/search';
 
+  // MongoDB / DocumentDB TLS & topology. Defaults preserve local dev (TLS off,
+  // retryWrites false). For DocumentDB: MONGO_TLS=true, provide a CA bundle
+  // (MONGO_TLS_CA_PATH), keep MONGO_RETRY_WRITES=false, set MONGO_REPLICA_SET=rs0.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  MONGO_TLS: boolean = false;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  MONGO_TLS_REJECT_UNAUTHORIZED: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  MONGO_TLS_CA?: string;
+
+  @IsOptional()
+  @IsString()
+  MONGO_TLS_CA_PATH?: string;
+
+  // Default false: DocumentDB does not support retryWrites=true.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  MONGO_RETRY_WRITES: boolean = false;
+
+  @IsOptional()
+  @IsString()
+  MONGO_REPLICA_SET?: string;
+
+  @IsOptional()
+  @IsString()
+  MONGO_READ_PREFERENCE?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  MONGO_DIRECT_CONNECTION?: boolean;
+
   @IsString()
   ELASTICSEARCH_URL: string = 'http://localhost:9200';
 
