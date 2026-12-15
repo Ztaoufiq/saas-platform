@@ -126,9 +126,15 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
 ### Persistance & infra
 - **PostgreSQL** (TypeORM, `synchronize:false`, migrations versionnées +
   index performance) : tenants, users, projects, invoices, subscriptions,
-  workflows, **outbox**. Rôle lecture seule `search_reader` provisionné par la
-  migration `1700000000007-CreateSearchReaderRole` (CONNECT + USAGE + SELECT,
-  aucune écriture).
+  workflows, **outbox**. Rôle lecture seule `search_reader` : **provisionné par
+  Terraform** en production/staging (RDS non-CREATEROLE) — secret SM +
+  `random_password`, grants via provider `cyrilgdn/postgresql` (gated
+  `manage_search_reader_role`) ; la migration
+  `1700000000007-CreateSearchReaderRole` ne fait qu'un skip explicite en
+  prod/staging et conserve le provisioning dev/test. RDS prod-ready (Multi-AZ,
+  PITR/backups, deletion protection/final snapshot, `rds.force_ssl=1`,
+  parameter group) ; connexions app/search TLS+pool configurables (SSL off par
+  défaut en dev local, `rejectUnauthorized` par défaut).
 - **MongoDB/DocumentDB** (Mongoose) : audit logs ; dédup des événements indexés
   (`search_processed_events`, côté search).
 - **Redis** : cache (cache-manager + Keyv), files BullMQ, refresh tokens,
