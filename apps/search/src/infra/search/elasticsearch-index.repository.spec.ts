@@ -199,4 +199,14 @@ describe('ElasticSearchIndexRepository', () => {
       query: { term: { tenantId: 'tenant-1' } },
     });
   });
+
+  it('countByTenant always includes tenantId term (isolation contract)', async () => {
+    const h = buildHarness();
+    (h.client.count as jest.Mock).mockResolvedValue({ count: 0 });
+    await h.repo.countByTenant('tenant-xyz');
+    const call = (h.client.count as jest.Mock).mock.calls[0]?.[0] as {
+      query: { term: { tenantId: string } };
+    };
+    expect(call.query.term.tenantId).toBe('tenant-xyz');
+  });
 });

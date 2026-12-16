@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Min,
   MinLength,
   validateSync,
@@ -438,6 +439,62 @@ export class SearchEnvironmentVariables {
   @IsOptional()
   @IsString()
   AWS_SQS_QUEUE_URL_PREFIX?: string;
+
+  // --- OpenSearch / Elasticsearch TLS & index settings (AWS-11) ---
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_TLS_CA?: string;
+
+  @IsOptional()
+  @IsString()
+  ELASTICSEARCH_TLS_CA_PATH?: string;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  ELASTICSEARCH_TLS_REJECT_UNAUTHORIZED: boolean = true;
+
+  @IsInt()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  ELASTICSEARCH_INDEX_SHARDS: number = 1;
+
+  @IsInt()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  ELASTICSEARCH_INDEX_REPLICAS: number = 1;
+
+  @IsString()
+  @Matches(/^(-1|\d+(ms|s|m|h|d))$/, {
+    message:
+      'ELASTICSEARCH_INDEX_REFRESH_INTERVAL must be -1 or a duration like 1s, 500ms, 1m, 1h, 1d',
+  })
+  ELASTICSEARCH_INDEX_REFRESH_INTERVAL: string = '1s';
+
+  // OpenSearch ISM (optional). Disabled by default to keep local ES without plugin.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  ELASTICSEARCH_ISM_ENABLED: boolean = false;
+
+  @IsInt()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  ELASTICSEARCH_ISM_RETENTION_DAYS: number = 365;
 }
 
 export function validateSearchConfig(

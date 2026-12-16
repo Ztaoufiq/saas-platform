@@ -34,6 +34,7 @@ describe('elasticsearch mappings', () => {
       indices: {
         exists: jest.fn().mockResolvedValue(false),
         create: jest.fn().mockResolvedValue(null),
+        putIndexTemplate: jest.fn().mockResolvedValue(null),
       },
     } as unknown as Client;
 
@@ -43,6 +44,11 @@ describe('elasticsearch mappings', () => {
     expect(client.indices.create).toHaveBeenCalledWith({
       index: 'search_documents',
       mappings: SEARCH_DOCUMENT_MAPPINGS,
+      settings: {
+        number_of_shards: 1,
+        number_of_replicas: 1,
+        refresh_interval: '1s',
+      },
     });
   });
 
@@ -51,6 +57,7 @@ describe('elasticsearch mappings', () => {
       indices: {
         exists: jest.fn().mockResolvedValue(true),
         create: jest.fn(),
+        putIndexTemplate: jest.fn().mockResolvedValue(null),
       },
     } as unknown as Client;
 
@@ -68,11 +75,87 @@ describe('elasticsearch mappings', () => {
       indices: {
         exists: jest.fn().mockResolvedValue(false),
         create: jest.fn().mockRejectedValue(raceError),
+        putIndexTemplate: jest.fn().mockResolvedValue(null),
       },
     } as unknown as Client;
 
     await expect(
       ensureSearchIndex(client, 'search_documents'),
     ).resolves.toBeUndefined();
+  });
+
+  it('derives the template name and index pattern from the configured index', async () => {
+    const client = {
+      indices: {
+        exists: jest.fn().mockResolvedValue(true),
+        create: jest.fn(),
+        putIndexTemplate: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as Client;
+
+    await ensureSearchIndex(client, 'custom_index');
+
+    expect(client.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'custom_index_template',
+        index_patterns: ['custom_index*'],
+      }),
+    );
+  });
+
+  it('applies the configured shard, replica and refresh settings to both the template and the index', async () => {
+    const client = {
+      indices: {
+        exists: jest.fn().mockResolvedValue(false),
+        create: jest.fn().mockResolvedValue(null),
+        putIndexTemplate: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as Client;
+    const settings = {
+      numberOfShards: 3,
+      numberOfReplicas: 2,
+      refreshInterval: '5s',
+    };
+
+    await ensureSearchIndex(client, 'search_documents', settings);
+
+    expect(client.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        template: expect.objectContaining({
+          settings: {
+            number_of_shards: 3,
+            number_of_replicas: 2,
+            refresh_interval: '5s',
+          },
+        }),
+      }),
+    );
+    expect(client.indices.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        settings: {
+          number_of_shards: 3,
+          number_of_replicas: 2,
+          refresh_interval: '5s',
+        },
+      }),
+    );
+  });
+
+  it('reports template upsert failures to the caller but still creates the index', async () => {
+    const onTemplateError = jest.fn();
+    const client = {
+      indices: {
+        exists: jest.fn().mockResolvedValue(false),
+        create: jest.fn().mockResolvedValue(null),
+        putIndexTemplate: jest.fn().mockRejectedValue(new Error('forbidden')),
+      },
+    } as unknown as Client;
+
+    await ensureSearchIndex(client, 'search_documents', undefined, {
+      onTemplateError,
+    });
+
+    expect(onTemplateError).toHaveBeenCalledTimes(1);
+    expect(client.indices.create).toHaveBeenCalled();
   });
 });

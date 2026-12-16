@@ -267,4 +267,44 @@ describe('validateSearchConfig', () => {
       /Invalid search configuration/,
     );
   });
+
+  it('applies Elasticsearch/OpenSearch defaults when variables are absent', () => {
+    const validated = validateSearchConfig({});
+    expect(validated.ELASTICSEARCH_TLS_REJECT_UNAUTHORIZED).toBe(true);
+    expect(validated.ELASTICSEARCH_TLS_CA).toBeUndefined();
+    expect(validated.ELASTICSEARCH_TLS_CA_PATH).toBeUndefined();
+    expect(validated.ELASTICSEARCH_INDEX_SHARDS).toBe(1);
+    expect(validated.ELASTICSEARCH_INDEX_REPLICAS).toBe(1);
+    expect(validated.ELASTICSEARCH_INDEX_REFRESH_INTERVAL).toBe('1s');
+    expect(validated.ELASTICSEARCH_ISM_ENABLED).toBe(false);
+    expect(validated.ELASTICSEARCH_ISM_RETENTION_DAYS).toBe(365);
+  });
+
+  it('parses Elasticsearch/OpenSearch TLS and ISM variables', () => {
+    const validated = validateSearchConfig({
+      ELASTICSEARCH_TLS_CA_PATH: '/etc/ssl/certs/global-bundle.pem',
+      ELASTICSEARCH_TLS_REJECT_UNAUTHORIZED: 'false',
+      ELASTICSEARCH_INDEX_SHARDS: '2',
+      ELASTICSEARCH_INDEX_REPLICAS: '1',
+      ELASTICSEARCH_INDEX_REFRESH_INTERVAL: '5s',
+      ELASTICSEARCH_ISM_ENABLED: 'true',
+      ELASTICSEARCH_ISM_RETENTION_DAYS: '90',
+    });
+    expect(validated.ELASTICSEARCH_TLS_CA_PATH).toBe('/etc/ssl/certs/global-bundle.pem');
+    expect(validated.ELASTICSEARCH_TLS_REJECT_UNAUTHORIZED).toBe(false);
+    expect(validated.ELASTICSEARCH_INDEX_SHARDS).toBe(2);
+    expect(validated.ELASTICSEARCH_INDEX_REPLICAS).toBe(1);
+    expect(validated.ELASTICSEARCH_INDEX_REFRESH_INTERVAL).toBe('5s');
+    expect(validated.ELASTICSEARCH_ISM_ENABLED).toBe(true);
+    expect(validated.ELASTICSEARCH_ISM_RETENTION_DAYS).toBe(90);
+  });
+
+  it('rejects an invalid Elasticsearch refresh interval', () => {
+    expect(() =>
+      validateSearchConfig({ ELASTICSEARCH_INDEX_REFRESH_INTERVAL: 'banana' }),
+    ).toThrow(/Invalid search configuration/);
+    expect(() =>
+      validateSearchConfig({ ELASTICSEARCH_INDEX_REFRESH_INTERVAL: '5s' }),
+    ).not.toThrow();
+  });
 });

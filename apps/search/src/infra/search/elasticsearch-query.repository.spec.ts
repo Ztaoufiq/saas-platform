@@ -44,7 +44,10 @@ describe('ElasticSearchQueryRepository', () => {
 
     const result = await h.repo.search(params);
 
-    expect(h.client.search).toHaveBeenCalledWith({
+    const call = (h.client.search as jest.Mock).mock.calls[0]?.[0];
+    expect(call.query.bool.must[0]).toEqual({ term: { tenantId: 'tenant-1' } });
+    expect(call.query.bool.must).toHaveLength(2);
+    expect(call).toMatchObject({
       index: INDEX,
       query: {
         bool: {
@@ -71,6 +74,27 @@ describe('ElasticSearchQueryRepository', () => {
       fields: { name: 'Acme Website' },
       updatedAt: expect.any(Date),
     });
+  });
+
+  it('fails loudly if a query would be missing the tenantId term (contract guard)', async () => {
+    const h = buildHarness();
+    // Simulate a hypothetical implementation mistake by spying and asserting shape
+    (h.client.search as jest.Mock).mockImplementation(async (body: unknown) => {
+      const q = body as { query: { bool: { must: Array<Record<string, unknown>> } } };
+      const hasTenantTerm = q.query.bool.must.some(
+        (clause) => 'term' in clause && (clause as { term?: Record<string, string> }).term?.tenantId !== undefined,
+      );
+      if (!hasTenantTerm) {
+        throw new Error('missing tenantId term in query');
+      }
+      return { hits: { hits: [], total: 0 } };
+    });
+
+    await expect(h.repo.search(params)).resolves.toBeDefined();
+    const call = (h.client.search as jest.Mock).mock.calls[0]?.[0] as {
+      query: { bool: { must: unknown[] } };
+    };
+    expect(call.query.bool.must[0]).toEqual({ term: { tenantId: 'tenant-1' } });
   });
 
   it('normalizes an absolute total value', async () => {

@@ -16,10 +16,61 @@ export const SEARCH_DOCUMENT_MAPPINGS = {
   },
 } as const;
 
+export interface SearchIndexSettings {
+  numberOfShards: number;
+  numberOfReplicas: number;
+  refreshInterval: string;
+}
+
+export const DEFAULT_SEARCH_INDEX_SETTINGS: SearchIndexSettings = {
+  numberOfShards: 1,
+  numberOfReplicas: 1,
+  refreshInterval: '1s',
+};
+
+function buildIndexTemplateBody(settings: SearchIndexSettings): {
+  settings: Record<string, unknown>;
+  mappings: typeof SEARCH_DOCUMENT_MAPPINGS;
+} {
+  return {
+    settings: {
+      number_of_shards: settings.numberOfShards,
+      number_of_replicas: settings.numberOfReplicas,
+      refresh_interval: settings.refreshInterval,
+    },
+    mappings: SEARCH_DOCUMENT_MAPPINGS,
+  };
+}
+
+export interface EnsureSearchIndexOptions {
+  /**
+   * Invoked when the index template upsert fails. Index creation continues
+   * (best-effort) but the caller can surface the failure (warning) so a
+   * misconfigured cluster does not silently create an index without settings.
+   */
+  onTemplateError?: (error: unknown) => void;
+}
+
 export async function ensureSearchIndex(
   client: Client,
   index: string,
+  settings: SearchIndexSettings = DEFAULT_SEARCH_INDEX_SETTINGS,
+  options: EnsureSearchIndexOptions = {},
 ): Promise<void> {
+  const templateName = `${index}_template`;
+  try {
+    await client.indices.putIndexTemplate({
+      name: templateName,
+      index_patterns: [`${index}*`],
+      template: buildIndexTemplateBody(settings),
+      priority: 100,
+    } as never);
+  } catch (error) {
+    // Best effort: a missing/insufficient template API must not block boot,
+    // but the caller can log it so the misconfiguration stays visible.
+    options.onTemplateError?.(error);
+  }
+
   const exists = await client.indices.exists({ index });
   if (exists) {
     return;
@@ -28,7 +79,12 @@ export async function ensureSearchIndex(
     await client.indices.create({
       index,
       mappings: SEARCH_DOCUMENT_MAPPINGS,
-    });
+      settings: {
+        number_of_shards: settings.numberOfShards,
+        number_of_replicas: settings.numberOfReplicas,
+        refresh_interval: settings.refreshInterval,
+      },
+    } as never);
   } catch (error) {
     // Multi-process startup (HTTP + worker) can race on the create: another
     // process winning the race is not an error for us.
