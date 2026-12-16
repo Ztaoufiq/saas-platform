@@ -401,9 +401,9 @@ variable "opensearch_instance_type" {
 }
 
 variable "opensearch_instance_count" {
-  description = "Nombre d'instances OpenSearch"
+  description = "Nombre d'instances OpenSearch (multi-AZ recommandé >=3 en production)"
   type        = number
-  default     = 1
+  default     = 3
 }
 
 variable "opensearch_volume_size" {
@@ -413,9 +413,55 @@ variable "opensearch_volume_size" {
 }
 
 variable "opensearch_master_user" {
-  description = "Nom d'utilisateur master OpenSearch (internal user database)"
+  description = "Nom d'utilisateur master OpenSearch (internal user database) — réservé à l'administration"
   type        = string
   default     = "saas-search-admin"
+}
+
+variable "opensearch_dedicated_master_enabled" {
+  description = "Active des dedicated master nodes OpenSearch (recommandé en production)."
+  type        = bool
+  default     = true
+}
+
+variable "opensearch_dedicated_master_type" {
+  description = "Type d'instance des dedicated master nodes OpenSearch."
+  type        = string
+  default     = "t3.small.search"
+}
+
+variable "opensearch_dedicated_master_count" {
+  description = "Nombre de dedicated master nodes (doit être impair, >=3 recommandé)."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.opensearch_dedicated_master_count >= 3 && var.opensearch_dedicated_master_count % 2 == 1
+    error_message = "opensearch_dedicated_master_count doit être un nombre impair >= 3 (ex. 3)."
+  }
+}
+
+variable "opensearch_snapshot_start_hour" {
+  description = "Heure UTC de démarrage des snapshots automatiques OpenSearch (0-23)."
+  type        = number
+  default     = 3
+
+  validation {
+    condition     = var.opensearch_snapshot_start_hour >= 0 && var.opensearch_snapshot_start_hour <= 23
+    error_message = "opensearch_snapshot_start_hour doit être entre 0 et 23."
+  }
+}
+
+variable "opensearch_app_username" {
+  description = "Nom de l'utilisateur applicatif OpenSearch (least privilege) créé via le bootstrap script."
+  type        = string
+  default     = "saas_search_app"
+}
+
+variable "opensearch_app_index" {
+  description = "Nom d'index utilisé par l'application search (doit correspondre au pattern autorisé, ex. search_documents)."
+  type        = string
+  default     = "search_documents"
 }
 
 # --- SES (email transactionnel) ---------------------------------------------

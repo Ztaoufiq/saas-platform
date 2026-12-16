@@ -102,7 +102,20 @@ Prérequis :
 
 **Choix important** : aucun provider PostgreSQL n'est configuré dans Terraform. Le RDS étant privé et non joignable depuis le runner CI/Terraform, la création du rôle `search_reader` est volontairement portée par les migrations TypeORM de l'API. Cela évite tout accès réseau depuis le runner vers la base privée et s'aligne sur le pattern existant (migrations versionnées).
 
-Les outputs principaux liés au search : `search_endpoint` (endpoint HTTPS OpenSearch) et `ecr_repository_search_url` (repository ECR de l'image search). Le mot de passe master OpenSearch (`search_master_password`) est généré via `random_password` (state chiffré S3). Il doit être poussé dans AWS Secrets Manager sous la clé `ELASTICSEARCH_PASS` (avec `ELASTICSEARCH_USER = var.opensearch_master_user`) pour être consommé par le Secret CSI `search-secrets`.
+## OpenSearch (service search) — production
+
+`opensearch.tf` provisionne un domaine OpenSearch **privé en VPC** (subnets privés, SG autorisant uniquement EKS nodes/control plane sur 443), chiffrement au repos, node-to-node encryption, endpoint HTTPS/TLS 1.2, FGAC activé avec base interne d'utilisateurs (`internal_user_database_enabled`).
+
+Comportements clés :
+
+- **HA** : `opensearch_instance_count` (défaut 3). Si >1, zone awareness activé avec `availability_zone_count` borné au nombre de subnets privés disponibles. Dedicated masters optionnels (`opensearch_dedicated_master_enabled`, défaut true, type/count configurables).
+- **Snapshots** : `snapshot_options.automated_snapshot_start_hour` (défaut 3 UTC).
+- **Deletion protection** : `lifecycle { prevent_destroy = true }` (littéral statique, requis par Terraform). Pour détruire le domaine, retirer explicitement ce bloc dans un changement contrôlé avant `terraform destroy`.
+- **Secrets Manager** :
+  - `<name>/opensearch-admin` : credentials master (`opensearch_master_user` + mot de passe généré) pour l'administration uniquement (`opensearch_admin_secret_arn`).
+  - `<name>/opensearch` : credentials **applicatifs least privilege** (`username` = `var.opensearch_app_username`, mot de passe généré) exposant notamment `ELASTICSEARCH_URL`, `ELASTICSEARCH_USER`, `ELASTICSEARCH_PASS`, `ELASTICSEARCH_INDEX`, `ELASTICSEARCH_TLS_REJECT_UNAUTHORIZED`. Le CA TLS (si nécessaire) doit être fourni côté plateforme via `ELASTICSEARCH_TLS_CA_PATH` (montage fichier). Les mots de passe ne sont jamais exposés en outputs Terraform.
+- **Bootstrap least privilege** : exécuter `scripts/opensearch-bootstrap.sh` **une fois après `apply`** depuis un réseau ayant accès au VPC (bastion/EKS) avec les creds master (secret `opensearch-admin`). Le script crée le rôle `saas_search_app` limité au pattern d'index `search_documents*` (actions data read/write + refresh/create/mapping/exists nécessaires ; **pas** de `cluster:*` admin, pas de `indices:admin/delete`), l'utilisateur interne applicatif et le role mapping. Après bootstrap, ajouter l'ARN du secret `<name>/opensearch` à `search_secrets_manager_secret_arns` pour que le rôle IRSA `search` puisse le lire (AWS-7). **Templates d'index / ISM** : le rôle applicatif est volontairement restreint (pas d'action d'administration de templates ni ISM). L'application applique le template/ISM en *best-effort* (warn si refusé) ; pour les activer réellement en production, soit accorder les actions template/ISM requises au rôle applicatif, soit appliquer template + policy ISM à l'aide des creds master (procédure d'administration, suivi AWS-13).
+- Les outputs principaux liés au search : `search_endpoint`, `ecr_repository_search_url`, `opensearch_admin_secret_arn/name`, `opensearch_secret_arn/name`.
 
 ## DocumentDB (Mongo-compatible) — production
 

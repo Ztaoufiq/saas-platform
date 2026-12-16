@@ -108,10 +108,24 @@ output "ecr_repository_search_url" {
   value       = aws_ecr_repository.search.repository_url
 }
 
-output "search_master_password" {
-  description = "Mot de passe master OpenSearch (à synchroniser dans AWS Secrets Manager)"
-  value       = random_password.opensearch_master.result
-  sensitive   = true
+output "opensearch_admin_secret_arn" {
+  description = "ARN du secret Secrets Manager contenant les credentials master OpenSearch (administration)."
+  value       = aws_secretsmanager_secret.opensearch_admin.arn
+}
+
+output "opensearch_admin_secret_name" {
+  description = "Nom du secret Secrets Manager OpenSearch master admin."
+  value       = aws_secretsmanager_secret.opensearch_admin.name
+}
+
+output "opensearch_secret_arn" {
+  description = "ARN du secret Secrets Manager contenant les credentials applicatifs OpenSearch (least privilege) pour le service search."
+  value       = aws_secretsmanager_secret.opensearch_app.arn
+}
+
+output "opensearch_secret_name" {
+  description = "Nom du secret Secrets Manager OpenSearch applicatif."
+  value       = aws_secretsmanager_secret.opensearch_app.name
 }
 
 # --- SES (email transactionnel) ---------------------------------------------
