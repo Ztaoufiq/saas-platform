@@ -143,7 +143,20 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   prod-ready (>=2 instances, parameter group `tls=enabled`, deletion protection,
   PITR/backups, secret SM ; `MONGO_TLS_CA_PATH` à fournir au déploiement).
 - **Redis** : cache (cache-manager + Keyv), files BullMQ, refresh tokens,
-  échange one-time OAuth2.
+  échange one-time OAuth2. **Prod ElastiCache** (AWS-10) via Terraform
+  `aws_elasticache_replication_group` (cluster mode off, `num_cache_clusters`
+  >= 2, multi-AZ + automatic failover, transit + at-rest encryption, AUTH token
+  `random_password` `special=false` stocké dans Secrets Manager `<name>/redis`)
+  ; secret expose `REDIS_*` + URI `rediss://`, `REDIS_TLS_CA_PATH` à monter par
+  la plateforme (absent du secret) ; alarmes CloudWatch (auth failures,
+  rejected connections, curr connections). Config applicative : helpers
+  framework-free `redis-options` (API `apps/api/src/config/`, search
+  `apps/search/src/config/`) — défauts dev `redis://localhost:6379` sans
+  TLS/AUTH, `REDIS_URL` parsé sans fuite du token, précédence variables
+  explicites, TLS/CA (path gagne), **`maxRetriesPerRequest:null` forcé pour
+  BullMQ** vs fini pour cache/health ; mapping ioredis + node-redis
+  (`socket.tls`, AUTH séparée) câblé `redis-cache.module`/`health.module`/
+  `bull*-root-options`.
 - **Elasticsearch** (service search) : moteur d'index/recherche ; local
   `elasticsearch:8` single-node via `docker-compose` (port 9200 loopback, démarré
   explicitement) ; **prod OpenSearch AWS** en VPC privé via Terraform

@@ -35,3 +35,4 @@ Chaque scénario suit le format :
 | Rich Domain Model (socle `AggregateRoot` + entités `Workflow`, `OutboxEntry`, `Invoice`, `Subscription`) | `rich-domain-model.md` | API (unit) |
 | Pièces jointes projet AWS-4a (domaine/persistance/use cases, S3 mocké) | `project-attachments-aws-4a.md` | API (unit) |
 | Pièces jointes projet AWS-4b (API/BFF, confirmation, cleanup, isolation) | `project-attachments-aws-4b.md` | API (unit + e2e) + Web (Vitest) |
+| ElastiCache Redis AWS-10 (replication group HA, TLS/AUTH, options BullMQ/cache) | `elasticache-redis-aws-10.md` | API + search (unit) + Terraform |
