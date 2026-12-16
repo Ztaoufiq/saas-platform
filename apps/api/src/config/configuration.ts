@@ -37,6 +37,19 @@ export const databaseConfig = registerAs('database', () => ({
 export const redisConfig = registerAs('redis', () => ({
   host: process.env.REDIS_HOST ?? 'localhost',
   port: Number(process.env.REDIS_PORT ?? 6379),
+  // ElastiCache Redis (AWS-10): rediss:// + AUTH token + TLS CA are opt-in,
+  // local development keeps redis://localhost:6379 with no credentials.
+  url: process.env.REDIS_URL ?? '',
+  username: process.env.REDIS_USERNAME ?? '',
+  password: process.env.REDIS_PASSWORD ?? '',
+  tls: (process.env.REDIS_TLS ?? 'false').trim().toLowerCase() === 'true',
+  tlsRejectUnauthorized:
+    (process.env.REDIS_TLS_REJECT_UNAUTHORIZED ?? 'true').trim().toLowerCase() !== 'false',
+  tlsCa: process.env.REDIS_TLS_CA ?? '',
+  tlsCaPath: process.env.REDIS_TLS_CA_PATH ?? '',
+  db: Number(process.env.REDIS_DB ?? 0),
+  connectTimeoutMs: Number(process.env.REDIS_CONNECT_TIMEOUT_MS ?? 2_000),
+  maxRetriesPerRequest: Number(process.env.REDIS_MAX_RETRIES_PER_REQUEST ?? 3),
 }));
 
 export const jwtConfig = registerAs('jwt', () => ({

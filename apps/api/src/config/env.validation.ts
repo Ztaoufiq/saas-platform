@@ -176,8 +176,72 @@ export class EnvironmentVariables {
   REDIS_HOST: string = 'localhost';
 
   @IsNumber()
+  @Min(1)
   @Transform(({ value }) => Number(value))
   REDIS_PORT: number = 6379;
+
+  // Redis / ElastiCache (AWS-10). Defaults preserve local development
+  // (redis://localhost:6379, no AUTH, no TLS). REDIS_URL (rediss:// with an
+  // embedded AUTH token) supplies defaults; component variables win. The
+  // helper in config/redis-options.ts never logs the token-bearing URL.
+  @IsOptional()
+  @IsString()
+  REDIS_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  REDIS_USERNAME?: string;
+
+  @IsOptional()
+  @IsString()
+  REDIS_PASSWORD?: string;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  REDIS_TLS: boolean = false;
+
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  REDIS_TLS_REJECT_UNAUTHORIZED: boolean = true;
+
+  @IsOptional()
+  @IsString()
+  REDIS_TLS_CA?: string;
+
+  @IsOptional()
+  @IsString()
+  REDIS_TLS_CA_PATH?: string;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  REDIS_DB: number = 0;
+
+  @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => Number(value))
+  REDIS_CONNECT_TIMEOUT_MS: number = 2_000;
+
+  @IsNumber()
+  @Min(0)
+  @Transform(({ value }) => Number(value))
+  REDIS_MAX_RETRIES_PER_REQUEST: number = 3;
 
   @IsNotEmpty()
   @IsString()

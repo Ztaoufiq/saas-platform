@@ -3,6 +3,10 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import Keyv from 'keyv';
 import KeyvRedis from '@keyv/redis';
+import {
+  buildRedisOptionsFromConfig,
+  toNodeRedisClientOptions,
+} from '../../config/redis-options';
 
 @Module({
   imports: [
@@ -10,11 +14,10 @@ import KeyvRedis from '@keyv/redis';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const uri = `redis://${config.get<string>('redis.host', 'localhost')}:${config.get<number>(
-          'redis.port',
-          6379,
-        )}`;
-        const adapter = new KeyvRedis(uri);
+        const options = buildRedisOptionsFromConfig(config);
+        // @keyv/redis v5 uses node-redis: URL (credentials-free) + separate
+        // AUTH options + socket TLS. Never log the resolved URL or token.
+        const adapter = new KeyvRedis(toNodeRedisClientOptions(options));
         return {
           stores: [new Keyv(adapter, { ttl: 300_000 })],
         };

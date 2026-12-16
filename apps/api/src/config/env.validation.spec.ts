@@ -179,6 +179,65 @@ describe('validateConfig', () => {
     ).toThrow('Configuration invalide');
   });
 
+  it('applies Redis defaults when TLS/AUTH variables are absent', () => {
+    const validated = validateConfig(validConfig);
+
+    expect(validated.REDIS_HOST).toBe('localhost');
+    expect(validated.REDIS_PORT).toBe(6379);
+    expect(validated.REDIS_URL).toBeUndefined();
+    expect(validated.REDIS_USERNAME).toBeUndefined();
+    expect(validated.REDIS_PASSWORD).toBeUndefined();
+    expect(validated.REDIS_TLS).toBe(false);
+    expect(validated.REDIS_TLS_REJECT_UNAUTHORIZED).toBe(true);
+    expect(validated.REDIS_TLS_CA).toBeUndefined();
+    expect(validated.REDIS_TLS_CA_PATH).toBeUndefined();
+    expect(validated.REDIS_DB).toBe(0);
+    expect(validated.REDIS_CONNECT_TIMEOUT_MS).toBe(2_000);
+    expect(validated.REDIS_MAX_RETRIES_PER_REQUEST).toBe(3);
+  });
+
+  it('parses Redis TLS/AUTH variables from strings', () => {
+    const validated = validateConfig({
+      ...validConfig,
+      REDIS_URL: 'rediss://:token@cache.internal:6379',
+      REDIS_USERNAME: 'default',
+      REDIS_PASSWORD: 'token',
+      REDIS_TLS: 'True',
+      REDIS_TLS_REJECT_UNAUTHORIZED: 'false',
+      REDIS_TLS_CA: 'pem',
+      REDIS_TLS_CA_PATH: '/etc/ssl/certs/global-bundle.pem',
+      REDIS_DB: '2',
+      REDIS_CONNECT_TIMEOUT_MS: '5000',
+      REDIS_MAX_RETRIES_PER_REQUEST: '0',
+    });
+
+    expect(validated.REDIS_URL).toBe('rediss://:token@cache.internal:6379');
+    expect(validated.REDIS_USERNAME).toBe('default');
+    expect(validated.REDIS_PASSWORD).toBe('token');
+    expect(validated.REDIS_TLS).toBe(true);
+    expect(validated.REDIS_TLS_REJECT_UNAUTHORIZED).toBe(false);
+    expect(validated.REDIS_TLS_CA).toBe('pem');
+    expect(validated.REDIS_TLS_CA_PATH).toBe('/etc/ssl/certs/global-bundle.pem');
+    expect(validated.REDIS_DB).toBe(2);
+    expect(validated.REDIS_CONNECT_TIMEOUT_MS).toBe(5_000);
+    expect(validated.REDIS_MAX_RETRIES_PER_REQUEST).toBe(0);
+  });
+
+  it('rejects invalid Redis booleans and limits', () => {
+    expect(() => validateConfig({ ...validConfig, REDIS_TLS: 'maybe' })).toThrow(
+      'Configuration invalide',
+    );
+    expect(() =>
+      validateConfig({ ...validConfig, REDIS_TLS_REJECT_UNAUTHORIZED: '1' }),
+    ).toThrow('Configuration invalide');
+    expect(() => validateConfig({ ...validConfig, REDIS_DB: '-1' })).toThrow(
+      'Configuration invalide',
+    );
+    expect(() =>
+      validateConfig({ ...validConfig, REDIS_CONNECT_TIMEOUT_MS: '0' }),
+    ).toThrow('Configuration invalide');
+  });
+
   it('applies AWS defaults when AWS variables are absent', () => {
     const validated = validateConfig(validConfig);
 
