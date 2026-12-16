@@ -36,3 +36,4 @@ Chaque scénario suit le format :
 | Pièces jointes projet AWS-4a (domaine/persistance/use cases, S3 mocké) | `project-attachments-aws-4a.md` | API (unit) |
 | Pièces jointes projet AWS-4b (API/BFF, confirmation, cleanup, isolation) | `project-attachments-aws-4b.md` | API (unit + e2e) + Web (Vitest) |
 | ElastiCache Redis AWS-10 (replication group HA, TLS/AUTH, options BullMQ/cache) | `elasticache-redis-aws-10.md` | API + search (unit) + Terraform |
+| OpenSearch AWS-11 (HA, TLS/CA, least privilege, templates/ISM, isolation tenant) | `opensearch-aws-11.md` | Search (unit) + Terraform |

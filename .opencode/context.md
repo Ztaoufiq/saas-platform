@@ -161,10 +161,15 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `elasticsearch:8` single-node via `docker-compose` (port 9200 loopback, démarré
   explicitement) ; **prod OpenSearch AWS** en VPC privé via Terraform
   (`infra/terraform/opensearch.tf` : `aws_opensearch_domain` sous-réseaux privés
-  + SG EKS-only, chiffrement au repos, node-to-node, `domain_endpoint_options`
-  HTTPS/TLS-1.2, **FGAC activé** — master user via `random_password` ; politique
-  d'accès bornée `aws:SourceVpc`). Le service HTTP search écoute sur le port
-  **3003** (Grafana occupe 3002).
+  + SG EKS-only, **data nodes multi-AZ (défaut 3) + dedicated masters**,
+  snapshots, chiffrement au repos, node-to-node, `domain_endpoint_options`
+  HTTPS/TLS-1.2, **FGAC activé** ; **deletion protection** `prevent_destroy=true` ;
+  secrets SM admin (`<name>/opensearch-admin`) + **applicatif least privilege**
+  `<name>/opensearch`, bootstrap `scripts/opensearch-bootstrap.sh`). Adaptateur
+  search : TLS/CA (`ELASTICSEARCH_TLS_CA_PATH`), index template
+  `<index>_template`, ISM optionnel (`ELASTICSEARCH_ISM_ENABLED`), isolation
+  tenant imposée (`term: { tenantId }`). Le service HTTP search écoute sur le
+  port **3003** (Grafana occupe 3002).
 - **Déploiement search** : chart Helm `infra/helm/search/` (calqué sur `api`) —
   2 Deployments `search-api` (HTTP 3003, probes `/api/v1/metrics`) et
   `search-worker` (aucun HTTP), Service (`component: api`), HPA, ingress
