@@ -59,8 +59,23 @@ output "docdb_secret_name" {
 }
 
 output "redis_endpoint" {
-  description = "Endpoint du cluster ElastiCache Redis"
-  value       = "${aws_elasticache_cluster.redis.cache_nodes[0].address}:${aws_elasticache_cluster.redis.cache_nodes[0].port}"
+  description = "Endpoint primaire du replication group ElastiCache Redis (host:port)"
+  value       = "${aws_elasticache_replication_group.redis.primary_endpoint_address}:${aws_elasticache_replication_group.redis.port}"
+}
+
+output "redis_port" {
+  description = "Port du replication group ElastiCache Redis"
+  value       = aws_elasticache_replication_group.redis.port
+}
+
+output "redis_secret_arn" {
+  description = "ARN du secret Secrets Manager contenant l'AUTH token et les variables REDIS_* (à monter via CSI / envFrom dans l'API et le service search)."
+  value       = aws_secretsmanager_secret.redis.arn
+}
+
+output "redis_secret_name" {
+  description = "Nom du secret Secrets Manager ElastiCache Redis."
+  value       = aws_secretsmanager_secret.redis.name
 }
 
 output "assets_bucket" {

@@ -246,6 +246,74 @@ variable "redis_engine_version" {
   default     = "7.1"
 }
 
+variable "redis_num_cache_clusters" {
+  description = "Nombre de noeuds du replication group Redis (1 primary + replicas). >= 2 requis pour le multi-AZ / automatic failover (mode cluster désactivé)."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.redis_num_cache_clusters >= 2 && var.redis_num_cache_clusters <= 6
+    error_message = "redis_num_cache_clusters doit être entre 2 et 6 (HA multi-AZ, cluster mode off)."
+  }
+}
+
+variable "redis_parameter_group_name" {
+  description = "Parameter group ElastiCache Redis (famille redis7)"
+  type        = string
+  default     = "default.redis7"
+}
+
+variable "redis_apply_immediately" {
+  description = "Appliquer les changements ElastiCache immédiatement (sinon fenêtre de maintenance)."
+  type        = bool
+  default     = false
+}
+
+variable "redis_maintenance_window" {
+  description = "Fenêtre de maintenance ElastiCache Redis (UTC)"
+  type        = string
+  default     = "sun:06:00-sun:07:00"
+}
+
+variable "redis_snapshot_window" {
+  description = "Fenêtre de snapshot ElastiCache Redis (UTC)"
+  type        = string
+  default     = "01:00-02:30"
+}
+
+variable "redis_snapshot_retention_limit" {
+  description = "Rétention des snapshots Redis (jours). >= 1 requis quand les snapshots sont activés."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.redis_snapshot_retention_limit >= 1 && var.redis_snapshot_retention_limit <= 35
+    error_message = "redis_snapshot_retention_limit doit être entre 1 et 35 jours."
+  }
+}
+
+variable "redis_secret_recovery_window_days" {
+  description = "Délai de recovery du secret Secrets Manager Redis (0 pour suppression immédiate en dev)."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.redis_secret_recovery_window_days == 0 || (var.redis_secret_recovery_window_days >= 7 && var.redis_secret_recovery_window_days <= 30)
+    error_message = "redis_secret_recovery_window_days doit valoir 0 ou être compris entre 7 et 30."
+  }
+}
+
+variable "redis_connection_alarm_threshold" {
+  description = "Seuil d'alarme CloudWatch sur CurrConnections (connexions client Redis)."
+  type        = number
+  default     = 4000
+
+  validation {
+    condition     = var.redis_connection_alarm_threshold > 0
+    error_message = "redis_connection_alarm_threshold doit être strictement positif."
+  }
+}
+
 # --- EKS --------------------------------------------------------------------
 
 variable "eks_cluster_version" {

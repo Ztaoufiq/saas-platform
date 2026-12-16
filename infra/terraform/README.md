@@ -12,7 +12,7 @@ Ce dossier déclare l'infrastructure AWS de production de la plateforme :
 | `security-groups.tf` | SGs EKS, bases de données, OpenSearch (jamais 0.0.0.0/0).      |
 | `rds.tf`           | Instance RDS PostgreSQL 16 (privée).                           |
 | `documentdb.tf`    | Cluster DocumentDB (moteur mongodb, Multi-AZ >=2, TLS, PITR, secret SM). |
-| `elasticache.tf`   | Cluster ElastiCache Redis 7.                                   |
+| `elasticache.tf`   | Replication group ElastiCache Redis 7 (HA multi-AZ, TLS, AUTH, secret SM). |
 | `s3.tf`            | Bucket assets privé + bucket/table du backend tfstate.         |
 | `eks.tf`           | Cluster EKS, addons, IAM, node group privé, OIDC.              |
 | `opensearch.tf`    | Domaine OpenSearch privé (VPC) pour le service search.         |
@@ -80,6 +80,9 @@ Voir `variables.tf`. En particulier :
 - `eks_cluster_version` : à ajuster selon les versions supportées AWS.
 - `eks_public_access_cidrs` : à restreindre en production (accès kubectl).
 - `rds_instance_class`, `docdb_instance_class`, `redis_node_type` : tailles.
+- `redis_num_cache_clusters` (>= 2 pour la HA), `redis_parameter_group_name`,
+  `redis_apply_immediately`, `redis_maintenance_window`, `redis_snapshot_window`,
+  `redis_snapshot_retention_limit`, `redis_secret_recovery_window_days`.
 - `nat_gateway_per_az` : `false` en démo (1 NAT partagé), `true` en prod.
 
 ## Déploiement des applications
@@ -106,4 +109,12 @@ Les outputs principaux liés au search : `search_endpoint` (endpoint HTTPS OpenS
 `documentdb.tf` provisionne un cluster DocumentDB **durci** : >= 2 instances (`docdb_instance_count`, writer + reader, Multi-AZ), `deletion_protection`, snapshot final déterministe (`skip_final_snapshot=false` par défaut), rétention des backups >= 7 jours (PITR), stockage chiffré, accès privé (subnets privés + SG EKS-only). Le TLS est **activé explicitement** via un parameter group (`tls=enabled`, défense en profondeur).
 
 Les credentials sont générés (`random_password`) et stockés dans AWS Secrets Manager (`<name>/docdb`, output `docdb_secret_arn`) — jamais en output Terraform. Le secret contient l'URI et les variables `MONGO_*` (TLS, `MONGO_RETRY_WRITES=false` car DocumentDB ne supporte pas les retryable writes, `MONGO_REPLICA_SET=rs0`, `MONGO_READ_PREFERENCE=secondaryPreferred`). Le **CA bundle Amazon** (global/RDS bundle) doit être monté en fichier par la plateforme (Helm/CSI) et référencé via `MONGO_TLS_CA_PATH` (ex. `/etc/ssl/certs/global-bundle.pem`) ; `MONGO_TLS_CA_PATH` est volontairement vide dans le secret car le montage est géré côté plateforme (AWS-7).
+
+## ElastiCache Redis (production)
+
+`elasticache.tf` provisionne un **`aws_elasticache_replication_group`** (cluster mode désactivé) : 1 primary + au moins 1 replica (`redis_num_cache_clusters`, défaut 2), **multi-AZ + automatic failover**, **transit encryption** (`rediss://`) et **at-rest encryption**. L'authentisation repose sur un token généré par `random_password` (ASCII imprimable, pas de caractères réservés d'URI), stocké dans AWS Secrets Manager (`<name>/redis`, outputs `redis_secret_arn` / `redis_secret_name`) — jamais en output Terraform ni en clair dans le code.
+
+Le secret contient le primary endpoint, le token (`auth_token` / `REDIS_PASSWORD`) et une URI `rediss://:<token>@host:port` (`uri` / `REDIS_URL`), ainsi que `REDIS_TLS=true` et `REDIS_TLS_REJECT_UNAUTHORIZED=true`. Les applications (API + search) consomment ces variables via Secrets Store CSI / envFrom ; ajouter l'ARN du secret aux listes `api_secrets_manager_secret_arns` et `search_secrets_manager_secret_arns` (AWS-7) pour autoriser la lecture par les rôles IRSA. Le **CA bundle Amazon** doit être monté en fichier par la plateforme et référencé par `REDIS_TLS_CA_PATH` (ex. `/etc/ssl/certs/global-bundle.pem`) : volontairement absent du secret pour ne pas injecter une valeur vide.
+
+Côté application, `maxRetriesPerRequest` est forcé à `null` pour toutes les connexions BullMQ (workers bloquants) tandis que le cache/health utilisent une valeur finie ; les défauts locaux restent `redis://localhost:6379` sans TLS ni AUTH.
 
