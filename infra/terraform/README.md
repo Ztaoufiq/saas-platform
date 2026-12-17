@@ -131,3 +131,40 @@ Le secret contient le primary endpoint, le token (`auth_token` / `REDIS_PASSWORD
 
 Côté application, `maxRetriesPerRequest` est forcé à `null` pour toutes les connexions BullMQ (workers bloquants) tandis que le cache/health utilisent une valeur finie ; les défauts locaux restent `redis://localhost:6379` sans TLS ni AUTH.
 
+
+## Observabilité (AWS-12) — CloudWatch cible prod
+
+**Cible production : CloudWatch** (logs, métriques, alarmes, SNS). `/api/v1/metrics` (Prometheus) reste le **contrat applicatif** et continue d'être exposé par l'API ; Prometheus/Grafana restent **locaux** (`infra/monitoring/`, docker-compose) et **ne sont pas déployés en prod**. Alternative non retenue en phase initiale : Amazon Managed Prometheus / Managed Grafana (surcoût + dépendance additionnelle ; réévaluable si besoin multi-cluster/fédération).
+
+### Choix d'agent (consigné)
+
+**Addon EKS managé `amazon-cloudwatch-observability`** (CloudWatch agent + Fluent Bit + ADOT) plutôt qu'un DaemonSet maison :
+
+- Géré par AWS (mises à jour/compatibilité EKS), moindre charge d'exploitation.
+- IRSA dédié (`system:serviceaccount:amazon-cloudwatch:cloudwatch-agent`) avec la policy managée AWS `CloudWatchAgentServerPolicy` (standard documentée pour cet addon ; couvre logs + métriques + traces de l'agent). Les actions sont bornées au rôle de l'agent (pas les workloads applicatifs).
+- Activé uniquement quand `enable_cloudwatch_observability_addon=true` (défaut **false** jusqu'à AWS-13 / cluster réel), car il nécessite un cluster EKS opérationnel.
+
+### Logs
+
+`observability.tf` crée un log group par composant (`/${local.name}/api|search|web|worker`) via `for_each`, avec `retention_in_days = var.observability_log_retention_days` (défaut **30 jours**, valeurs CloudWatch validées) et chiffrement KMS optionnel (`observability_log_kms_key_arn`, vide = géré AWS). Rétention bornée = maîtrise des coûts.
+
+### Métriques & alarmes
+
+| Alarme | Source | Seuil (défaut) | Notes |
+|---|---|---:|---|
+| ALB `HTTPCode_Target_5XX_Count` | AWS/ApplicationELB | 10 / 5 min | Gated `enable_alb_alarms` (ALB hors TF) ; nécessite `alb_arn_suffix` + `alb_target_group_arn_suffix` |
+| ALB `TargetResponseTime` p95 | AWS/ApplicationELB | 1 s | Gated `enable_alb_alarms` |
+| BullMQ queue depth | Custom EMF `app_bullmq_queue_depth` (dim `Queue`) | 1000 | Une alarme par queue (`observability_bullmq_queues`, défaut = queues API enregistrées : audit,email,events,n8n,outbox,search) ; producteur = API (`CLOUDWATCH_EMF_ENABLED=true` + monitor de profondeur) |
+| RDS `CPUUtilization` | AWS/RDS | 80 % | |
+| RDS `DatabaseConnections` | AWS/RDS | 80 | À ajuster selon la classe d'instance |
+| ElastiCache `EngineCPUUtilization` | AWS/ElastiCache | 70 % | Complète les alarmes connexions/auth/rejected existantes (AWS-10, sans action SNS) |
+
+Toutes les alarmes (et l'état OK) notifient le topic SNS `${local.name}-observability-alerts`. Subscription email optionnelle (`alert_email`, confirmation manuelle). Dashboard `${local.name}-observability` (5xx/latence, profondeur files, RDS CPU/connexions, Redis CPU/connexions).
+
+### IRSA CloudWatch (API)
+
+Le hook IRSA (`enable_cloudwatch_irsa`, défaut **false**) attache au rôle API une policy least-privilege : écriture logs limitée aux ARNs des log groups (ceux créés + `cloudwatch_log_group_names` additionnels) et `cloudwatch:PutMetricData` conditionné au namespace (`cloudwatch_metrics_namespace`). Il est réservé à un usage direct API (hors agent addon). Note : l'addon EKS utilise son **propre** rôle IRSA (`cloudwatch-agent-irsa`) ; l'émission EMF applicative passe par stdout ingéré par l'agent, donc ce hook reste désactivé par défaut.
+
+### Runbook
+
+Voir `.opencode/docs/aws-12-observability-runbook.md` (architecture, seuils, réponse aux alertes, limites).

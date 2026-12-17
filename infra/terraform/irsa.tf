@@ -31,11 +31,15 @@ locals {
     : "${aws_s3_bucket.assets.arn}/${trim(var.api_s3_object_prefix, "/")}/*"
   )
 
-  # Noms de log groups CloudWatch (hook AWS-12). Aucun log group créé ici.
-  cloudwatch_log_group_arns = [
-    for name in var.cloudwatch_log_group_names :
-    "arn:${data.aws_partition.current.partition}:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:${name}:*"
-  ]
+  # Noms de log groups CloudWatch (AWS-12). Inclut les log groups créés par
+  # observability.tf + les noms additionnels fournis explicitement (hook legacy).
+  cloudwatch_log_group_arns = distinct(concat(
+    [for lg in aws_cloudwatch_log_group.components : "${lg.arn}:*"],
+    [
+      for name in var.cloudwatch_log_group_names :
+      "arn:${data.aws_partition.current.partition}:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:${name}:*"
+    ],
+  ))
 }
 
 # --- Trust policies (OIDC EKS, bornées namespace + service account) ---------

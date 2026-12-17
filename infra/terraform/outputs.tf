@@ -206,3 +206,35 @@ output "secrets_manager_rotation_enabled" {
   description = "État du placeholder de rotation Secrets Manager (AWS-7)."
   value       = var.enable_secrets_manager_rotation
 }
+
+# --- Observabilité (AWS-12) -------------------------------------------------
+
+output "observability_log_group_names" {
+  description = "Noms des log groups CloudWatch par composant (api/search/web/worker)."
+  value       = { for k, lg in aws_cloudwatch_log_group.components : k => lg.name }
+}
+
+output "observability_log_group_arns" {
+  description = "ARNs des log groups CloudWatch par composant."
+  value       = { for k, lg in aws_cloudwatch_log_group.components : k => lg.arn }
+}
+
+output "observability_alerts_topic_arn" {
+  description = "ARN du topic SNS d'alerting observabilité."
+  value       = aws_sns_topic.observability_alerts.arn
+}
+
+output "observability_alerts_topic_name" {
+  description = "Nom du topic SNS d'alerting observabilité."
+  value       = aws_sns_topic.observability_alerts.name
+}
+
+output "observability_dashboard_name" {
+  description = "Nom du dashboard CloudWatch."
+  value       = aws_cloudwatch_dashboard.main.dashboard_name
+}
+
+output "cloudwatch_observability_addon_role_arn" {
+  description = "ARN du rôle IRSA de l'addon amazon-cloudwatch-observability (vide si addon désactivé)."
+  value       = try(aws_iam_role.cloudwatch_agent_irsa[0].arn, "")
+}

@@ -556,24 +556,143 @@ variable "enable_secrets_manager_rotation" {
   default     = false
 }
 
-# --- CloudWatch IRSA (hook AWS-12, désactivé par défaut) --------------------
+# --- CloudWatch / observabilité (AWS-12) ------------------------------------
 
 variable "enable_cloudwatch_irsa" {
-  description = "Attache une policy CloudWatch least-privilege au rôle IRSA API. Réservé à AWS-12 (observabilité)."
+  description = "Attache une policy CloudWatch least-privilege au rôle IRSA API (écriture logs/EMF PutMetricData). Réservé à un usage direct API (hors agent addon) ; désactivé par défaut."
   type        = bool
   default     = false
 }
 
 variable "cloudwatch_log_group_names" {
-  description = "Noms de log groups CloudWatch autorisés en écriture (AWS-12). Liste explicite."
+  description = "Noms de log groups CloudWatch additionnels autorisés en écriture (complément des log groups créés par observability.tf). Liste explicite."
   type        = list(string)
   default     = []
 }
 
 variable "cloudwatch_metrics_namespace" {
-  description = "Namespace CloudWatch autorisé pour PutMetricData (AWS-12)."
+  description = "Namespace CloudWatch autorisé pour PutMetricData (métriques EMF custom) et utilisé par les alarmes queue depth."
   type        = string
   default     = "saas-platform"
+}
+
+variable "observability_log_retention_days" {
+  description = "Rétention des log groups CloudWatch (jours). Valeurs CloudWatch valides uniquement."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = contains([1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.observability_log_retention_days)
+    error_message = "observability_log_retention_days doit être une valeur de rétention CloudWatch valide (ex. 30, 90, 365, 3653)."
+  }
+}
+
+variable "observability_log_kms_key_arn" {
+  description = "ARN KMS optionnel pour chiffrer les log groups CloudWatch (vide = chiffrement géré AWS par défaut)."
+  type        = string
+  default     = ""
+}
+
+variable "alert_email" {
+  description = "Adresse email optionnelle abonnée au topic SNS d'alerting (confirmation manuelle requise). Vide = aucune subscription."
+  type        = string
+  default     = ""
+}
+
+variable "enable_alb_alarms" {
+  description = "Active les alarmes ALB 5xx/latence. Requiert alb_arn_suffix et alb_target_group_arn_suffix (ALB créé hors de ce Terraform, ex. via ingress controller). "
+  type        = bool
+  default     = false
+}
+
+variable "alb_arn_suffix" {
+  description = "ARN suffix de l'ALB (dimension CloudWatch LoadBalancer, ex. app/my-alb/1234567890abcdef). Requis si enable_alb_alarms=true."
+  type        = string
+  default     = ""
+}
+
+variable "alb_target_group_arn_suffix" {
+  description = "ARN suffix du target group ALB (dimension CloudWatch TargetGroup, ex. targetgroup/my-tg/1234567890abcdef). Requis si enable_alb_alarms=true."
+  type        = string
+  default     = ""
+}
+
+variable "alb_5xx_threshold" {
+  description = "Seuil d'alarme sur le nombre de réponses 5xx cible ALB (somme sur 5 min)."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.alb_5xx_threshold >= 0
+    error_message = "alb_5xx_threshold doit être >= 0."
+  }
+}
+
+variable "alb_latency_p95_seconds_threshold" {
+  description = "Seuil d'alarme sur la latence p95 cible ALB en secondes."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.alb_latency_p95_seconds_threshold > 0
+    error_message = "alb_latency_p95_seconds_threshold doit être strictement positif."
+  }
+}
+
+variable "observability_bullmq_queues" {
+  description = "Files BullMQ surveillées (alarme profondeur) — métrique custom EMF app_bullmq_queue_depth dimension Queue. Doit correspondre aux queues réellement enregistrées/échantillonnées par l'API."
+  type        = list(string)
+  default     = ["audit", "email", "events", "n8n", "outbox", "search"]
+}
+
+variable "bullmq_queue_depth_threshold" {
+  description = "Seuil d'alarme de profondeur (messages) par file BullMQ."
+  type        = number
+  default     = 1000
+
+  validation {
+    condition     = var.bullmq_queue_depth_threshold > 0
+    error_message = "bullmq_queue_depth_threshold doit être strictement positif."
+  }
+}
+
+variable "rds_cpu_utilization_threshold" {
+  description = "Seuil d'alarme CPU RDS (pourcentage). "
+  type        = number
+  default     = 80
+
+  validation {
+    condition     = var.rds_cpu_utilization_threshold > 0 && var.rds_cpu_utilization_threshold <= 100
+    error_message = "rds_cpu_utilization_threshold doit être entre 1 et 100."
+  }
+}
+
+variable "rds_database_connections_threshold" {
+  description = "Seuil d'alarme sur le nombre de connexions RDS (Average). Adapter à la classe d'instance."
+  type        = number
+  default     = 80
+
+  validation {
+    condition     = var.rds_database_connections_threshold > 0
+    error_message = "rds_database_connections_threshold doit être strictement positif."
+  }
+}
+
+variable "redis_engine_cpu_utilization_threshold" {
+  description = "Seuil d'alarme EngineCPUUtilization ElastiCache Redis (pourcentage). "
+  type        = number
+  default     = 70
+
+  validation {
+    condition     = var.redis_engine_cpu_utilization_threshold > 0 && var.redis_engine_cpu_utilization_threshold <= 100
+    error_message = "redis_engine_cpu_utilization_threshold doit être entre 1 et 100."
+  }
+}
+
+variable "enable_cloudwatch_observability_addon" {
+  description = "Installe l'addon EKS managé amazon-cloudwatch-observability (CloudWatch agent + Fluent Bit + ADOT). Désactivé par défaut jusqu'au cluster réel/AWS-13."
+  type        = bool
+  default     = false
 }
 
 # --- SQS IRSA (hook AWS-6, désactivé par défaut) ----------------------------
