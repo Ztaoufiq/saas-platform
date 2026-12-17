@@ -1,6 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
 import type { MetricsCollector } from '../../core/application/ports/metrics-collector.port';
+import {
+  isCloudWatchEmfEnabled,
+  resolveCloudWatchMetricsNamespace,
+  serializeEmfLog,
+} from './cloudwatch-emf';
 
 @Injectable()
 export class PromClientMetricsCollector
@@ -8,6 +13,8 @@ export class PromClientMetricsCollector
 {
   private readonly logger = new Logger(PromClientMetricsCollector.name);
   private readonly registry: Registry;
+  private readonly emfEnabled: boolean;
+  private readonly emfNamespace: string;
 
   readonly bullmqJobsProcessed: Counter<string>;
   readonly bullmqJobsFailed: Counter<string>;
@@ -23,6 +30,8 @@ export class PromClientMetricsCollector
   constructor() {
     this.registry = new Registry();
     collectDefaultMetrics({ register: this.registry });
+    this.emfEnabled = isCloudWatchEmfEnabled(process.env);
+    this.emfNamespace = resolveCloudWatchMetricsNamespace(process.env);
 
     this.bullmqJobsProcessed = new Counter({
       name: 'app_bullmq_jobs_processed_total',
@@ -79,6 +88,11 @@ export class PromClientMetricsCollector
 
   onModuleInit() {
     this.logger.log('MetricsCollector initialized');
+    if (this.emfEnabled) {
+      this.logger.log(
+        `CloudWatch EMF dual-emit enabled (namespace=${this.emfNamespace})`,
+      );
+    }
   }
 
   recordJobProcessed(queue: string, status: string = 'completed'): void {
@@ -87,10 +101,48 @@ export class PromClientMetricsCollector
 
   recordJobFailed(queue: string, errorCategory: string = 'unknown'): void {
     this.bullmqJobsFailed.inc({ queue, error: errorCategory });
+    this.emitEmf({
+      metricName: 'app_bullmq_jobs_failed_total',
+      value: 1,
+      unit: 'Count',
+      dimensions: { Queue: queue, Error: errorCategory },
+    });
   }
 
   updateQueueDepth(queueName: string, depth: number): void {
     this.bullmqQueueDepth.set({ queue: queueName }, depth);
+    this.emitEmf({
+      metricName: 'app_bullmq_queue_depth',
+      value: depth,
+      unit: 'Count',
+      dimensions: { Queue: queueName },
+    });
+  }
+
+  private emitEmf(input: {
+    metricName: string;
+    value: number;
+    unit: 'Count' | 'None';
+    dimensions: Record<string, string>;
+  }): void {
+    if (!this.emfEnabled) {
+      return;
+    }
+
+    try {
+      const line = serializeEmfLog({
+        namespace: this.emfNamespace,
+        metricName: input.metricName,
+        value: input.value,
+        unit: input.unit,
+        dimensions: input.dimensions,
+      });
+      // Structured log line: CloudWatch Logs agent can ingest EMF from stdout.
+      console.log(line);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`CloudWatch EMF emit skipped: ${msg}`);
+    }
   }
 
   updateBusinessMetrics(

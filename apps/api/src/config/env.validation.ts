@@ -344,6 +344,24 @@ export class EnvironmentVariables {
   })
   WORKERS_ENABLED: boolean = true;
 
+  // Observabilité CloudWatch EMF (AWS-12). Défaut false : aucun impact dev local.
+  // L'API émet des métriques EMF sur stdout (ingérées par l'agent CW) quand activé.
+  @IsBoolean()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return value;
+  })
+  CLOUDWATCH_EMF_ENABLED: boolean = false;
+
+  @IsString()
+  @IsNotEmpty()
+  CLOUDWATCH_METRICS_NAMESPACE: string = 'saas-platform';
+
   // Email provider selection. Optional in development/test (legacy fallback:
   // SMTP_HOST => smtp, otherwise logger). In production/staging EMAIL_PROVIDER
   // must explicitly be "ses" (enforced by assertEmailConfigSafeInStrictEnv).

@@ -2,9 +2,27 @@ import { PromClientMetricsCollector } from './prom-client-metrics.collector';
 
 describe('PromClientMetricsCollector', () => {
   let collector: PromClientMetricsCollector;
+  const originalEmf = process.env.CLOUDWATCH_EMF_ENABLED;
+  const originalNamespace = process.env.CLOUDWATCH_METRICS_NAMESPACE;
 
   beforeEach(() => {
+    delete process.env.CLOUDWATCH_EMF_ENABLED;
+    delete process.env.CLOUDWATCH_METRICS_NAMESPACE;
     collector = new PromClientMetricsCollector();
+  });
+
+  afterEach(() => {
+    if (originalEmf === undefined) {
+      delete process.env.CLOUDWATCH_EMF_ENABLED;
+    } else {
+      process.env.CLOUDWATCH_EMF_ENABLED = originalEmf;
+    }
+    if (originalNamespace === undefined) {
+      delete process.env.CLOUDWATCH_METRICS_NAMESPACE;
+    } else {
+      process.env.CLOUDWATCH_METRICS_NAMESPACE = originalNamespace;
+    }
+    jest.restoreAllMocks();
   });
 
   describe('initialization', () => {
@@ -100,6 +118,72 @@ describe('PromClientMetricsCollector', () => {
       // but prom-client collectDefaultMetrics adds process/runtime metrics
       const text = await collector.getMetricsText();
       expect(text).toContain('process_cpu_seconds_total');
+    });
+  });
+
+  describe('CloudWatch EMF dual-emit (AWS-12)', () => {
+    it('does not emit EMF logs when disabled (default)', () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      collector.updateQueueDepth('events', 7);
+      collector.recordJobFailed('email', 'timeout');
+
+      expect(logSpy).not.toHaveBeenCalled();
+    });
+
+    it('emits queue depth as EMF when enabled', () => {
+      process.env.CLOUDWATCH_EMF_ENABLED = 'true';
+      process.env.CLOUDWATCH_METRICS_NAMESPACE = 'saas-test';
+      const emfCollector = new PromClientMetricsCollector();
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      emfCollector.updateQueueDepth('events', 12);
+
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0])) as {
+        _aws: { CloudWatchMetrics: Array<{ Namespace: string; Metrics: Array<{ Name: string }> }> };
+        Queue: string;
+        app_bullmq_queue_depth: number;
+      };
+      expect(payload._aws.CloudWatchMetrics[0]?.Namespace).toBe('saas-test');
+      expect(payload._aws.CloudWatchMetrics[0]?.Metrics[0]?.Name).toBe('app_bullmq_queue_depth');
+      expect(payload.Queue).toBe('events');
+      expect(payload.app_bullmq_queue_depth).toBe(12);
+    });
+
+    it('emits job failure as EMF Count when enabled', () => {
+      process.env.CLOUDWATCH_EMF_ENABLED = 'true';
+      const emfCollector = new PromClientMetricsCollector();
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+      emfCollector.recordJobFailed('audit', 'timeout');
+
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const payload = JSON.parse(String(logSpy.mock.calls[0]?.[0])) as {
+        _aws: { CloudWatchMetrics: Array<{ Metrics: Array<{ Name: string; Unit: string }> }> };
+        Queue: string;
+        Error: string;
+        app_bullmq_jobs_failed_total: number;
+      };
+      expect(payload._aws.CloudWatchMetrics[0]?.Metrics[0]).toEqual({
+        Name: 'app_bullmq_jobs_failed_total',
+        Unit: 'Count',
+      });
+      expect(payload.Queue).toBe('audit');
+      expect(payload.Error).toBe('timeout');
+      expect(payload.app_bullmq_jobs_failed_total).toBe(1);
+    });
+
+    it('never throws when EMF emission fails (metrics remain best-effort)', () => {
+      process.env.CLOUDWATCH_EMF_ENABLED = 'true';
+      process.env.CLOUDWATCH_METRICS_NAMESPACE = '   ';
+      const emfCollector = new PromClientMetricsCollector();
+      const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {
+        throw new Error('stdout broken');
+      });
+
+      expect(() => emfCollector.updateQueueDepth('events', 1)).not.toThrow();
+      expect(logSpy).toHaveBeenCalled();
     });
   });
 });

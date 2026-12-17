@@ -134,6 +134,33 @@ describe('validateConfig', () => {
     ).toThrow('Configuration invalide');
   });
 
+  it('defaults CloudWatch EMF off with the saas-platform namespace (AWS-12)', () => {
+    const validated = validateConfig(validConfig);
+
+    expect(validated.CLOUDWATCH_EMF_ENABLED).toBe(false);
+    expect(validated.CLOUDWATCH_METRICS_NAMESPACE).toBe('saas-platform');
+  });
+
+  it('parses CloudWatch EMF flags and namespace', () => {
+    const validated = validateConfig({
+      ...validConfig,
+      CLOUDWATCH_EMF_ENABLED: ' TRUE ',
+      CLOUDWATCH_METRICS_NAMESPACE: 'saas-test',
+    });
+
+    expect(validated.CLOUDWATCH_EMF_ENABLED).toBe(true);
+    expect(validated.CLOUDWATCH_METRICS_NAMESPACE).toBe('saas-test');
+  });
+
+  it('rejects invalid CloudWatch EMF configuration', () => {
+    expect(() =>
+      validateConfig({ ...validConfig, CLOUDWATCH_EMF_ENABLED: 'maybe' }),
+    ).toThrow('Configuration invalide');
+    expect(() =>
+      validateConfig({ ...validConfig, CLOUDWATCH_METRICS_NAMESPACE: '' }),
+    ).toThrow('Configuration invalide');
+  });
+
   it('applies Mongo/DocumentDB defaults when mongo TLS vars are absent', () => {
     const validated = validateConfig(validConfig);
 

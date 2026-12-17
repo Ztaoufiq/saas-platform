@@ -9,6 +9,7 @@ import type { DomainEvent } from '../../core/application/ports/domain-event-publ
 import { METRICS_COLLECTOR } from '../../core/application/ports/metrics-collector.port';
 import { OUTBOX_REPOSITORY } from '../../core/application/ports/outbox.repository';
 import { AsyncLocalStorageCorrelationContext } from '../correlation/async-local-storage-correlation-context';
+import { BullMqQueueDepthMonitor } from './bullmq-queue-depth.monitor';
 import { DOMAIN_EVENT_FANOUT } from './domain-event.fanout';
 import { QueueModule } from './queue.module';
 
@@ -35,8 +36,13 @@ import { QueueModule } from './queue.module';
 })
 class QueueModuleTestGlobals {}
 
-function queueMock(): { add: jest.Mock } {
-  return { add: jest.fn().mockResolvedValue(undefined) };
+function queueMock(): { add: jest.Mock; getJobCounts: jest.Mock } {
+  return {
+    add: jest.fn().mockResolvedValue(undefined),
+    getJobCounts: jest
+      .fn()
+      .mockResolvedValue({ waiting: 0, active: 0, delayed: 0 }),
+  };
 }
 
 describe('QueueModule', () => {
@@ -68,6 +74,9 @@ describe('QueueModule', () => {
       .compile();
 
     expect(moduleRef.get(getQueueToken(QUEUES.SEARCH))).toBe(searchQueue);
+    expect(moduleRef.get(BullMqQueueDepthMonitor)).toBeInstanceOf(
+      BullMqQueueDepthMonitor,
+    );
 
     const fanout = moduleRef.get<{
       publish: (event: DomainEvent) => Promise<{ deliveredQueues: string[] }>;
