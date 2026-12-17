@@ -200,6 +200,17 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   BullMQ (ports `CorrelationContext` core/ framework-free + implémentation
   ALS dans `infra/correlation/`), source de vérité durable dans la table
   `outbox` (colonne `correlationId`) reseedée par le relay et les workers.
+- **Observabilité AWS (AWS-12, cible prod CloudWatch, ADR-AWS-03)** :
+  `infra/terraform/observability.tf` — log groups `/{name}/{api,search,web,worker}`
+  (rétention bornée, KMS optionnel), SNS alerting (+ email optionnel), alarmes
+  (ALB 5xx/p95 gated, BullMQ `app_bullmq_queue_depth` EMF par queue, RDS
+  CPU/connexions, ElastiCache EngineCPU), dashboard, addon EKS
+  `amazon-cloudwatch-observability` gated (défaut false) + IRSA dédié. API :
+  dual-emit EMF optionnel (`CLOUDWATCH_EMF_ENABLED`, défaut false, ctor/DI
+  inchangé) + `BullMqQueueDepthMonitor` best-effort (15 s,
+  `waiting+active+delayed`, files audit/email/events/n8n/outbox/search).
+  `/api/v1/metrics` Prometheus reste le contrat applicatif ; Prom/Grafana local
+  uniquement. Runbook `.opencode/docs/aws-12-observability-runbook.md`.
 - **Workers consommables en process séparé** : `WorkerModule` (`infra/workers/`)
   + bootstrap `worker.ts` (`npm run start:worker`) consommant uniquement les
   files `audit` et `email` ; flag `WORKERS_ENABLED` (défaut true = dans l'API
@@ -263,8 +274,8 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
 ### Tests
-- **API** : 113 suites / 835 tests (Jest). **E2E** : 12 suites / 110+ tests
+- **API** : 121 suites / 918 tests (Jest). **E2E** : 12 suites / 110+ tests
   (supertest, nécessite DB). **Web** : 19 fichiers / 123 tests (Vitest).
-  **Search** : 36 suites / 252 tests (Jest) + 1 suite e2e.
+  **Search** : 41 suites / 298 tests (Jest) + 1 suite e2e.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
   (pas de Docker) → à valider en réel quand DB dispo.
