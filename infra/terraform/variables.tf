@@ -378,6 +378,20 @@ variable "ecr_image_retention_count" {
   default     = 10
 }
 
+# --- Protections des ressources stateful (AWS-13) ---------------------------
+
+variable "s3_force_destroy" {
+  description = "Autorise la destruction des buckets S3 (assets + tfstate) même s'ils ne sont pas vides. Garder false en production/staging (safety)."
+  type        = bool
+  default     = false
+}
+
+variable "ecr_force_delete" {
+  description = "Autorise la suppression des repositories ECR même s'ils contiennent des images. Garder false en production/staging (safety)."
+  type        = bool
+  default     = false
+}
+
 # --- Bastion (optionnel) ----------------------------------------------------
 
 variable "bastion_allowed_cidrs" {
@@ -714,5 +728,60 @@ variable "sqs_queue_arns" {
       can(regex("^arn:[^:]+:sqs:[a-z0-9-]+:[0-9]{12}:.+", arn))
     ])
     error_message = "Chaque entrée doit être un ARN SQS complet (arn:<partition>:sqs:<region>:<account>:<queue>)."
+  }
+}
+
+# --- GitLab CI OIDC (AWS-13) ------------------------------------------------
+
+variable "enable_gitlab_ci_oidc" {
+  description = "Crée un provider OIDC GitLab dédié + un rôle CI assumable via GitLab id_tokens (distinct du provider OIDC EKS)."
+  type        = bool
+  default     = false
+}
+
+variable "gitlab_oidc_url" {
+  description = "URL/issuer du provider OIDC GitLab (par défaut https://gitlab.com)."
+  type        = string
+  default     = "https://gitlab.com"
+}
+
+variable "gitlab_oidc_audience" {
+  description = "Audience attendue dans le token GitLab id_tokens (à faire correspondre au champ aud du job CI)."
+  type        = string
+  default     = "https://gitlab.com"
+}
+
+variable "gitlab_ci_project_path" {
+  description = "Chemin du projet GitLab (namespace/project) utilisé pour construire la valeur sub par défaut quand aucune liste explicite n'est fournie."
+  type        = string
+  default     = ""
+}
+
+variable "gitlab_ci_allowed_refs" {
+  description = "Refs GitLab autorisées à assumer le rôle CI (utilisées pour construire les sub par défaut)."
+  type        = list(string)
+  default     = ["main"]
+}
+
+variable "gitlab_ci_allowed_subjects" {
+  description = "Liste explicite des valeurs sub OIDC GitLab autorisées. Si vide, construite depuis gitlab_ci_project_path + gitlab_ci_allowed_refs."
+  type        = list(string)
+  default     = []
+}
+
+variable "enable_gitlab_ci_terraform_plan" {
+  description = "Attache au rôle CI une policy read-only pour terraform plan (state S3 + DynamoDB + describe/list AWS)."
+  type        = bool
+  default     = false
+}
+
+variable "gitlab_ci_max_session_duration" {
+  description = "Durée maximale (secondes) de la session STS du rôle CI GitLab."
+  type        = number
+  default     = 3600
+
+  validation {
+    condition     = var.gitlab_ci_max_session_duration >= 3600 && var.gitlab_ci_max_session_duration <= 43200
+    error_message = "gitlab_ci_max_session_duration doit être entre 3600 et 43200 secondes."
   }
 }

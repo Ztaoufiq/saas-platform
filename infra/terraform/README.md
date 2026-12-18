@@ -17,6 +17,7 @@ Ce dossier déclare l'infrastructure AWS de production de la plateforme :
 | `eks.tf`           | Cluster EKS, addons, IAM, node group privé, OIDC.              |
 | `opensearch.tf`    | Domaine OpenSearch privé (VPC) pour le service search.         |
 | `ecr.tf`           | Repositories ECR (api, web, search) + rétention des images.    |
+| `ci-oidc.tf`       | Provider OIDC GitLab dédié à la CI + rôle IAM least-privilege (AWS-13, gated). |
 | `outputs.tf`       | Outputs utiles (endpoints, noms de buckets, URLs ECR).         |
 
 ## Prérequis
@@ -168,3 +169,62 @@ Le hook IRSA (`enable_cloudwatch_irsa`, défaut **false**) attache au rôle API 
 ### Runbook
 
 Voir `.opencode/docs/aws-12-observability-runbook.md` (architecture, seuils, réponse aux alertes, limites).
+
+## Protections des ressources stateful (AWS-13)
+
+Les ressources stateful sont protégées contre la destruction accidentelle :
+
+- S3 (assets + tfstate) : `force_destroy = var.s3_force_destroy` (défaut `false`).
+- ECR (api/web/search) : `force_delete = var.ecr_force_delete` (défaut `false`).
+- RDS : `deletion_protection = true` et `skip_final_snapshot = false` par défaut
+  (variables `rds_deletion_protection` / `rds_skip_final_snapshot`).
+- DocumentDB : `deletion_protection = true` et `skip_final_snapshot = false` par
+  défaut (variables `docdb_deletion_protection` / `docdb_skip_final_snapshot`).
+- OpenSearch : `prevent_destroy = true` (littéral Terraform).
+
+Ne positionner `s3_force_destroy`/`ecr_force_delete` à `true` que dans des
+environnements éphémères (dev local/test), jamais en staging/production.
+
+## CI GitLab via OIDC (AWS-13)
+
+`ci-oidc.tf` crée un **provider OIDC GitLab dédié** (distinct du provider OIDC
+EKS utilisé par IRSA) et un rôle IAM assumable par `id_tokens` GitLab via
+`sts:AssumeRoleWithWebIdentity`. **Aucune clé AWS statique** (`AWS_ACCESS_KEY_ID`
+/ `AWS_SECRET_ACCESS_KEY`) n'est requise dans la CI.
+
+Activation (défaut `false`) :
+
+```hcl
+enable_gitlab_ci_oidc          = true
+gitlab_oidc_url                = "https://gitlab.com"
+gitlab_oidc_audience           = "https://gitlab.com"
+gitlab_ci_project_path         = "<namespace>/<projet>"
+gitlab_ci_allowed_refs         = ["main"]
+# OU liste explicite (recommandé en production) :
+gitlab_ci_allowed_subjects     = [
+  "project_path:<namespace>/<projet>:ref_type:branch:ref:main",
+]
+enable_gitlab_ci_terraform_plan = true
+```
+
+Outputs à utiliser dans les variables CI GitLab :
+
+- `gitlab_ci_role_arn` → `AWS_ROLE_ARN` (rôle à assumer par la CI).
+- `gitlab_ci_oidc_provider_arn` → information (provider dédié).
+
+La politique attachée au rôle CI est least-privilege : push ECR sur les 3
+repositories du projet uniquement (`api`, `web`, `search`) + `ecr:GetAuthorizationToken`.
+L'option `enable_gitlab_ci_terraform_plan` (défaut `false`) ajoute uniquement
+des permissions de lecture (state S3 + lock DynamoDB + describe/list AWS) pour
+un job `terraform plan` en CI (le job CI utilise `-lock=false` car la policy
+de plan est read-only et ne peut pas écrire le lock DynamoDB). Le flag reste
+désactivé tant que le backend et les variables de plan ne sont pas configurés.
+
+Validation recommandée (CI ou locale selon droits) :
+
+```bash
+terraform fmt -check -recursive infra/terraform
+terraform -chdir=infra/terraform init -backend=false
+terraform -chdir=infra/terraform validate
+terraform -chdir=infra/terraform plan -input=false  # avec credentials/role OIDC et tfvars
+```

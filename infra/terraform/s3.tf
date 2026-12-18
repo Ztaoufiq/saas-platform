@@ -5,7 +5,7 @@
 
 resource "aws_s3_bucket" "assets" {
   bucket        = coalesce(var.assets_bucket_name, "${var.project_name}-${var.environment}-assets")
-  force_destroy = true
+  force_destroy = var.s3_force_destroy
 
   tags = local.tags
 }
@@ -41,7 +41,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "assets" {
 
 resource "aws_s3_bucket" "tfstate" {
   bucket        = var.tfstate_bucket_name
-  force_destroy = true
+  force_destroy = var.s3_force_destroy
 
   tags = merge(local.tags, { Name = "${var.tfstate_bucket_name}" })
 }

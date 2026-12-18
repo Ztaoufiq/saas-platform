@@ -238,3 +238,20 @@ output "cloudwatch_observability_addon_role_arn" {
   description = "ARN du rôle IRSA de l'addon amazon-cloudwatch-observability (vide si addon désactivé)."
   value       = try(aws_iam_role.cloudwatch_agent_irsa[0].arn, "")
 }
+
+# --- GitLab CI OIDC (AWS-13) ------------------------------------------------
+
+output "gitlab_ci_oidc_provider_arn" {
+  description = "ARN du provider OIDC GitLab dédié à la CI (vide si enable_gitlab_ci_oidc=false)."
+  value       = try(aws_iam_openid_connect_provider.gitlab_ci[0].arn, "")
+}
+
+output "gitlab_ci_role_arn" {
+  description = "ARN du rôle IAM à assumer depuis GitLab CI via id_tokens (AWS_ROLE_ARN ; vide si désactivé)."
+  value       = try(aws_iam_role.gitlab_ci[0].arn, "")
+}
+
+output "gitlab_ci_role_name" {
+  description = "Nom du rôle IAM GitLab CI (vide si désactivé)."
+  value       = try(aws_iam_role.gitlab_ci[0].name, "")
+}

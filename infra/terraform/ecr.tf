@@ -4,7 +4,7 @@
 resource "aws_ecr_repository" "api" {
   name                 = "${var.project_name}-api"
   image_tag_mutability = "MUTABLE"
-  force_delete         = true
+  force_delete         = var.ecr_force_delete
 
   image_scanning_configuration {
     scan_on_push = true
@@ -37,7 +37,7 @@ resource "aws_ecr_lifecycle_policy" "api" {
 resource "aws_ecr_repository" "web" {
   name                 = "${var.project_name}-web"
   image_tag_mutability = "MUTABLE"
-  force_delete         = true
+  force_delete         = var.ecr_force_delete
 
   image_scanning_configuration {
     scan_on_push = true
@@ -70,7 +70,7 @@ resource "aws_ecr_lifecycle_policy" "web" {
 resource "aws_ecr_repository" "search" {
   name                 = "${var.project_name}-search"
   image_tag_mutability = "MUTABLE"
-  force_delete         = true
+  force_delete         = var.ecr_force_delete
 
   image_scanning_configuration {
     scan_on_push = true
