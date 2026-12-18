@@ -83,10 +83,48 @@ Deux modes possibles :
 - `ingress.*` : exposition publique (désactivé par défaut).
 - `autoscaling.*` : HPA (désactivé par défaut).
 
+## Migrations DB (chart API)
+
+Le chart `api` exécute un Job Helm hook (`pre-install,pre-upgrade`) qui lance
+les migrations TypeORM via `node apps/api/scripts/migrate.js run` avec la même
+image, le même ConfigMap/Secret et le même service account que l'API. Ce job
+est activé par défaut (`migration.enabled=true`) ; les migrations étant
+idempotentes, il peut être exécuté à chaque upgrade. Voir
+`infra/helm/api/README.md` pour les options (`backoffLimit`,
+`activeDeadlineSeconds`, `resources`) et la désactivation éventuelle.
+
+L'image API doit inclure `apps/api/dist-migrations/` et le script de migration
+(voir `docker/api/Dockerfile`).
+
+## IRSA / Secrets Store
+
+- API : renseigner `serviceAccount.annotations.eks.amazonaws.com/role-arn` avec
+  l'output Terraform `api_irsa_role_arn`.
+- Search : renseigner la même annotation avec `search_irsa_role_arn` (service
+  account partagé search-api/search-worker).
+- Les policies de lecture Secrets Manager sont exposées par
+  `api_secrets_read_policy_arn` / `search_secrets_read_policy_arn`.
+- `secretsStore.enabled` reste `false` par défaut : les charts fonctionnent
+  avec un Secret Kubernetes préexistant (`env.secretRefName`).
+
+## Smoke tests runtime
+
+`scripts/smoke-runtime.sh` effectue des checks HTTP read-only (API health,
+search metrics) sans secret. Exemple :
+
+```bash
+API_BASE_URL=https://api.example.com \
+SEARCH_BASE_URL=https://search.example.com \
+./scripts/smoke-runtime.sh
+```
+
+Un job CI `smoke` (manuel, `allow_failure: true`) exécute ce script avec des
+URLs fournies par variables.
+
 ## Probes
 
-Le chart `api` pointe ses probes sur `/api/docs` (endpoint public existant).
-Remplacer par une route `/health` dès qu'elle est disponible.
+Le chart `api` pointe ses probes sur `/api/v1/health` (`values.yaml`,
+`probes.path`) ; le chart `search` utilise `/api/v1/metrics`.
 
 ## Note `NEXT_PUBLIC_*`
 

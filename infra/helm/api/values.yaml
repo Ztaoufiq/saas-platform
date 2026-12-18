@@ -46,6 +46,10 @@ env:
     EMAIL_PROVIDER: ses
     SES_FROM: ""
     SES_CONFIGURATION_SET: ""
+    # AWS-12 (observabilité) : émission EMF CloudWatch opt-in (défaut false).
+    # Ne pas activer en dev/local sans agent CloudWatch.
+    CLOUDWATCH_EMF_ENABLED: "false"
+    CLOUDWATCH_METRICS_NAMESPACE: "saas-platform"
     # AWS_REGION / AWS_USE_EMULATOR / AWS_ENDPOINT_URL : voir AWS-1 (.env.example).
     # En prod/staging AWS_USE_EMULATOR doit rester false et aucun endpoint custom.
 
@@ -90,6 +94,21 @@ secretsStore:
   # Secrets Store CSI (enableSecretRotation/rotationPollInterval), pas dans le
   # CRD SecretProviderClass. La rotation du contenu secret est gérée côté
   # Secrets Manager (placeholder Terraform enable_secrets_manager_rotation, AWS-8/AWS-9).
+
+migration:
+  # Job Helm hook (pre-install/pre-upgrade) exécutant les migrations TypeORM.
+  # Idempotent (les migrations déjà appliquées sont ignorées). Désactiver
+  # uniquement pour des cas avancés (migration managée hors chart).
+  enabled: true
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
 
 autoscaling:
   enabled: false
