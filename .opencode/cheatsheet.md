@@ -13,8 +13,9 @@ source scripts/aws-emulator-env.sh            # Émulateur AWS local (dev/test)
 npm run dev                                   # API + Web en parallèle
 
 # Les serveurs démarrent automatiquement à chaque nouvelle session opencode
-# via le plugin .opencode/plugins/start-dev-servers.ts (hook `event` →
-# session.created). Fallback manuel : commande /start-services.
+# via le plugin .opencode/plugins/start-dev-servers.ts (API V2 : Plugin.define +
+# ctx.event.subscribe({ types: ["session.created"] }) + cleanup AbortController).
+# Fallback manuel : commande /start-services.
 # Ports : API → 3001, Web → 3000
 
 # Validation

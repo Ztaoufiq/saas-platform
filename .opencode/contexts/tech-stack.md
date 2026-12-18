@@ -110,6 +110,10 @@
 ## Outillage
 
 - Node.js >= 22, npm >= 10.
+- Plugin OpenCode local `.opencode/plugins/start-dev-servers.ts` (API V2,
+  `@opencode/plugin@2.6.4`) : démarre la stack à chaque `session.created` via
+  `Plugin.define` + `ctx.event.subscribe`, cleanup `AbortController` et garde
+  anti-concurrence. Vérification statique : `node scripts/check-opencode-plugin-v2.mjs`.
 - Docker Compose local : postgres 16, mongo 7, redis 7.
 - AWS Emulator local (dev/test) : `source scripts/aws-emulator-env.sh`
   (endpoint `https://127.0.0.1:9297`, CA, credentials, unset des clés statiques).
