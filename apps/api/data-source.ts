@@ -38,7 +38,7 @@ const options: DataSourceOptions = {
     WorkflowEntity,
     OutboxEntity,
   ],
-  migrations: ['dist-migrations/src/migrations/*.js'],
+  migrations: [path.join(__dirname, 'src/migrations/*.js')],
   synchronize: false,
   logging: ['error', 'warn', 'info'],
 };
