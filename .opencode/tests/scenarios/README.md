@@ -38,3 +38,4 @@ Chaque scénario suit le format :
 | ElastiCache Redis AWS-10 (replication group HA, TLS/AUTH, options BullMQ/cache) | `elasticache-redis-aws-10.md` | API + search (unit) + Terraform |
 | OpenSearch AWS-11 (HA, TLS/CA, least privilege, templates/ISM, isolation tenant) | `opensearch-aws-11.md` | Search (unit) + Terraform |
 | Observabilité AWS-12 (CloudWatch logs/alarmes/SNS, EMF BullMQ, dashboard, addon gated) | `observability-aws-12.md` | API (unit) + Terraform |
+| Finalisation Terraform/Helm/CI AWS-13 (OIDC GitLab, protections stateful, migration job, smoke) | `aws-13-terraform-helm-ci.md` | Terraform + Helm + CI (validation statique) |
