@@ -5,7 +5,9 @@
 #   - lint   : eslint + typecheck (toutes branches / MR)
 #   - test   : tests unitaires + tests e2e avec services postgres/mongo/redis
 #   - build  : build des apps API et Web
+#   - infra  : validation HCL (fmt/validate) + plan Terraform optionnel
 #   - docker : build + push des images vers Amazon ECR (branche main uniquement)
+#   - smoke  : checks HTTP read-only (manuel)
 #
 # Variables à configurer dans Settings > CI/CD > Variables (idéalement protégées
 # et masquées). Aucun secret n'est commité.
@@ -13,15 +15,22 @@
 # Job `e2e` :
 #   - JWT_SECRET est généré aléatoirement à l'exécution (jamais commité).
 #
+# AWS (AWS-13) : la CI utilise GitLab OIDC (`id_tokens`) + STS
+# AssumeRoleWithWebIdentity. AUCUNE clé AWS statique n'est attendue :
+#   - AWS_ROLE_ARN      ARN du rôle IAM créé par `ci-oidc.tf` (output gitlab_ci_role_arn)
+#   - AWS_DEFAULT_REGION ex. eu-west-1
+# Le token OIDC est limité par audience et sub (projet/ref) côté trust policy IAM.
+#
 # Job `docker` (main uniquement) :
 #   - ECR_REGISTRY            ex. 123456789012.dkr.ecr.eu-west-1.amazonaws.com
 #   - ECR_REPOSITORY_API      ex. saas-monorepo-api
 #   - ECR_REPOSITORY_WEB      ex. saas-monorepo-web
 #   - ECR_REPOSITORY_SEARCH   ex. saas-monorepo-search
 #   - WEB_API_URL             URL publique de l'API injectée en NEXT_PUBLIC_API_URL au build web
-#   - AWS_ACCESS_KEY_ID       IAM user dédié au push ECR
-#   - AWS_SECRET_ACCESS_KEY
-#   - AWS_DEFAULT_REGION      ex. eu-west-1
+#
+# Job `terraform:plan` (manuel) :
+#   - TF_STATE_BUCKET / TF_STATE_KEY / TF_LOCK_TABLE : backend S3+DynamoDB
+#   - TF_VAR_* : variables Terraform (jamais de secrets en clair ; préférer tfvars protégés)
 
 image: node:22
 
@@ -29,11 +38,16 @@ stages:
   - lint
   - test
   - build
+  - infra
   - docker
+  - smoke
 
 variables:
   NODE_ENV: test
   NPM_CONFIG_CACHE: $CI_PROJECT_DIR/.npm
+  AWS_CI_OIDC_AUDIENCE: "https://gitlab.com"
+  TERRAFORM_IMAGE: "hashicorp/terraform:1.9.8"
+  HELM_IMAGE: "alpine/helm:3.16.2"
 
 workflow:
   rules:
@@ -56,6 +70,29 @@ cache:
 .build_packages: &build_packages
   - npm run build -w @saas/shared
   - npm run build -w @saas/shared-auth
+
+# AWS CLI utilisé uniquement pour STS AssumeRoleWithWebIdentity + ECR login.
+.install_aws_cli: &install_aws_cli
+  - apk add --no-cache curl unzip
+  - curl -sSLo /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"
+  - unzip -q /tmp/awscliv2.zip -d /tmp/awscli
+  - /tmp/awscli/aws/install
+  - export PATH="/usr/local/bin:$PATH"
+
+# Échange le token OIDC GitLab contre des credentials STS temporaires.
+# Aucune clé statique ; le token est créé par GitLab (id_tokens) et lu via
+# AWS_WEB_IDENTITY_TOKEN_FILE (compatible AWS SDK/CLI).
+.assume_aws_role: &assume_aws_role
+  - test -n "${AWS_ROLE_ARN:-}" || (echo "AWS_ROLE_ARN must be configured (GitLab OIDC role)" && exit 1)
+  - test -n "${GITLAB_OIDC_TOKEN:-}" || (echo "GITLAB_OIDC_TOKEN id_token is missing" && exit 1)
+  - printf '%s' "$GITLAB_OIDC_TOKEN" > /tmp/gitlab-oidc-token
+  - chmod 600 /tmp/gitlab-oidc-token
+  - export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/gitlab-oidc-token
+  - export AWS_ROLE_ARN
+  - export AWS_ROLE_SESSION_NAME="${AWS_ROLE_SESSION_NAME:-gitlab-ci-${CI_PIPELINE_ID:-local}}"
+  - export AWS_REGION="${AWS_DEFAULT_REGION:-eu-west-1}"
+  - export AWS_DEFAULT_REGION="$AWS_REGION"
+  - aws sts get-caller-identity
 
 lint:
   stage: lint
@@ -104,6 +141,62 @@ build:
     - *build_packages
     - npm run build
 
+terraform:validate:
+  stage: infra
+  image:
+    name: $TERRAFORM_IMAGE
+    entrypoint: [""]
+  script:
+    - terraform version
+    - terraform -chdir=infra/terraform fmt -check -recursive
+    - terraform -chdir=infra/terraform init -backend=false -input=false
+    - terraform -chdir=infra/terraform validate -no-color
+
+helm:lint:
+  stage: infra
+  image:
+    name: $HELM_IMAGE
+    entrypoint: [""]
+  script:
+    - helm version --short
+    - helm lint infra/helm/api
+    - helm lint infra/helm/search
+    - helm lint infra/helm/web
+    - helm template api infra/helm/api >/tmp/api.yaml
+    - helm template search infra/helm/search >/tmp/search.yaml
+    - helm template web infra/helm/web >/tmp/web.yaml
+
+# Plan Terraform optionnel (manuel) : nécessite le rôle CI OIDC et le backend
+# configuré via variables CI (aucun bucket/table hardcodé, aucun secret en clair).
+terraform:plan:
+  stage: infra
+  image:
+    name: $TERRAFORM_IMAGE
+    entrypoint: [""]
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: $AWS_CI_OIDC_AUDIENCE
+  variables:
+    AWS_DEFAULT_REGION: "eu-west-1"
+  script:
+    - test -n "${AWS_ROLE_ARN:-}" || (echo "AWS_ROLE_ARN must be configured for terraform:plan" && exit 1)
+    - test -n "${TF_STATE_BUCKET:-}" || (echo "TF_STATE_BUCKET must be configured for terraform:plan" && exit 1)
+    - test -n "${TF_STATE_KEY:-}" || (echo "TF_STATE_KEY must be configured for terraform:plan" && exit 1)
+    - test -n "${TF_LOCK_TABLE:-}" || (echo "TF_LOCK_TABLE must be configured for terraform:plan" && exit 1)
+    - *install_aws_cli
+    - *assume_aws_role
+    - terraform -chdir=infra/terraform init -input=false
+        -backend-config="bucket=${TF_STATE_BUCKET}"
+        -backend-config="key=${TF_STATE_KEY}"
+        -backend-config="dynamodb_table=${TF_LOCK_TABLE}"
+        -backend-config="region=${AWS_REGION}"
+    - terraform -chdir=infra/terraform validate -no-color
+    - terraform -chdir=infra/terraform plan -input=false -no-color -lock=false
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+
 docker:
   stage: docker
   image: docker:27
@@ -114,15 +207,16 @@ docker:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
     DOCKER_DRIVER: overlay2
+    AWS_DEFAULT_REGION: "eu-west-1"
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: $AWS_CI_OIDC_AUDIENCE
   before_script:
-    - apk add --no-cache curl unzip
-    - curl -sSLo /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip"
-    - unzip -q /tmp/awscliv2.zip -d /tmp/awscli
-    - /tmp/awscli/aws/install
-    - export PATH="/usr/local/bin:$PATH"
+    - *install_aws_cli
+    - *assume_aws_role
   script:
     - aws --version
-    - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+    - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
     - docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY_API:$CI_COMMIT_SHORT_SHA" -f docker/api/Dockerfile .
     - docker build --build-arg NEXT_PUBLIC_API_URL="$WEB_API_URL" -t "$ECR_REGISTRY/$ECR_REPOSITORY_WEB:$CI_COMMIT_SHORT_SHA" -f docker/web/Dockerfile .
     - docker build -t "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:$CI_COMMIT_SHORT_SHA" -f docker/search/Dockerfile .
@@ -137,3 +231,23 @@ docker:
     - docker push "$ECR_REGISTRY/$ECR_REPOSITORY_SEARCH:latest"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# Smoke test HTTP (read-only, sans secret). URLs fournies par variables CI.
+smoke:
+  stage: smoke
+  image: alpine:3.20
+  variables:
+    API_BASE_URL: "http://127.0.0.1:3001"
+    API_HEALTH_PATH: "/api/v1/health"
+    SEARCH_BASE_URL: "http://127.0.0.1:3003"
+    SEARCH_METRICS_PATH: "/api/v1/metrics"
+    CURL_TIMEOUT_SECONDS: "10"
+    SKIP_SEARCH: "0"
+  before_script:
+    - apk add --no-cache bash curl
+  script:
+    - bash scripts/smoke-runtime.sh
+  rules:
+    - if: $CI_COMMIT_BRANCH
+      when: manual
+      allow_failure: true
