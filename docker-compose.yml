@@ -76,6 +76,24 @@ services:
       retries: 5
       start_period: 10s
 
+  rag-postgres:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      - POSTGRES_DB=rag
+      - POSTGRES_USER=rag
+      # Interpolated from the root .env (auto-loaded by Docker Compose).
+      - POSTGRES_PASSWORD=${RAG_POSTGRES_PASSWORD:-rag_local_dev}
+    volumes:
+      - rag-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rag -d rag"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
   redis:
     image: redis:7-alpine
     ports:
@@ -153,6 +171,7 @@ volumes:
   opencode-auth:
   mongo-data:
   postgres-data:
+  rag-postgres-data:
   redis-data:
   elasticsearch-data:
   prometheus-data:
