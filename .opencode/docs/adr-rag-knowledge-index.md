@@ -52,7 +52,7 @@ Découverte par `git ls-files -z -- .opencode`, puis filtrage par la **politique
 | Skills | `.opencode/skills/*/SKILL.md` (4) |
 | Commandes | `.opencode/commands/*.md` (4) |
 
-Total : **57 fichiers suivis** dans l'état actuel du dépôt, **59** une fois cet ADR et ce scénario commités. `git ls-files` exclut par construction les fichiers **non suivis par Git** (dont `.opencode/docs/rag-strategy.md`, `.opencode/entretien.md`, et les deux nouveaux fichiers avant leur commit) ; un fichier suivi mais supprimé du working tree produit un `ENOENT` ignoré par `GitDocumentDiscovery`, ce qui permet à `sync` de retirer ses chunks de l'index.
+Total : **60 fichiers suivis éligibles** après commit de cet ADR, du scénario et de `rag-strategy.md` (**57** au moment de l'évaluation initiale, ces 3 fichiers étant alors non suivis). `git ls-files` exclut par construction les fichiers **non suivis par Git** (dont `.opencode/entretien.md`, personnel) ; un fichier suivi mais supprimé du working tree produit un `ENOENT` ignoré par `GitDocumentDiscovery`, ce qui permet à `sync` de retirer ses chunks de l'index.
 
 Exclusions explicites : `TASKS.md`, `session-state.md`, `context.md`, `contexts/*`, `harness.md`, `cheatsheet.md`, `agents/*`, `entretien.md`, `mcp/github.md`, `.env*`, `node_modules`, `dist`, `.local`, `coverage`, `.next`, lockfiles, binaires, code source. `FsDocumentReader` applique à nouveau la politique avant toute lecture.
 
@@ -65,7 +65,7 @@ Exclusions explicites : `TASKS.md`, `session-state.md`, `context.md`, `contexts/
 ### 2.6 Recherche hybride et seuils
 
 - **Lexical** : `to_tsvector('simple', ...)` colonne générée + **index GIN**, `websearch_to_tsquery('simple', ...)`, `ts_rank_cd`.
-- **Sémantique** : pgvector distance cosine `<=>` **exacte, sans index HNSW** (57 fichiers suivis aujourd'hui, 59 après commit de l'ADR et du scénario).
+- **Sémantique** : pgvector distance cosine `<=>` **exacte, sans index HNSW** (60 fichiers suivis éligibles après commit de la documentation ; 57 lors de l'évaluation initiale).
 - **Fusion RRF** : `1 / (k + rank)` avec `RAG_RRF_K` configurable, `matchedMode` (`hybrid` | `lexical` | `semantic`).
 - **Filtres métadonnées** : `category`, `documentPath`, `sourceType`, `embeddingModel`, `topK`.
 - **Seuils configurables** (aucune valeur arbitraire figée dans le domaine) : `RAG_MIN_RRF_SCORE` (plancher absolu par hit), `RAG_MIN_COSINE_SIMILARITY`, `RAG_MIN_LEXICAL_COVERAGE` (fraction des termes de requête présents), `RAG_MIN_MARGIN` (marge RRF minimale du meilleur hit au-dessus du plancher), `RAG_TOP_K`, `RAG_RRF_K`. Aucun passage ne satisfaisant les portes → `[]`.

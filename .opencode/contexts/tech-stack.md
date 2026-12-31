@@ -119,7 +119,7 @@
 - **Recherche** : FTS `simple` + GIN + `websearch_to_tsquery`, cosine `<=>` **exacte sans HNSW**,
   fusion RRF, filtres métadonnées, `topK` et seuils configurables, retour `[]` si non pertinent,
   provenance complète sur chaque hit.
-- **Sécurité** : politique unique `document-policy.ts` ancrée sur `git ls-files` (59 fichiers
+- **Sécurité** : politique unique `document-policy.ts` ancrée sur `git ls-files` (60 fichiers
   `.opencode/docs|rules|workflows|tests/scenarios|skills/*/SKILL.md|commands` ; exclusion de
   `TASKS.md`, `session-state.md`, `context.md`, `contexts/*`, `harness.md`, `cheatsheet.md`,
   `agents/*`, `entretien.md`, code source) ; `SecretScanner` fail-closed avant embedding

@@ -284,7 +284,7 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   filtres métadonnées, `topK`/seuils configurables, retour `[]` si non pertinent, provenance complète.
 - **Gouvernance** : `rag_index_meta` + dimensions par chunk → `EmbeddingModelMismatchError`
   et `rag:rebuild` contrôlé, jamais de mélange de vecteurs. **Sécurité** : `document-policy.ts`
-  (`git ls-files`, 59 fichiers doc/règles/scénarios/skills/commands, exclusions strictes dont
+  (`git ls-files`, 60 fichiers doc/règles/scénarios/skills/commands, exclusions strictes dont
   `TASKS.md`, `context.md`, `contexts/*`, `entretien.md`, code source) + `SecretScanner` fail-closed.
 - **CLI** : `rag:sync|index|status|rebuild|search|eval` ; `rag:eval -- --provider deterministic`
   valide le pipeline/provenance sans Ollama ni PostgreSQL (calibration réelle en Phase 2).
