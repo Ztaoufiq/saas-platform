@@ -9,6 +9,9 @@
   règle d'isolation tenant, 100 % framework-free (réutilisable par de futurs
   services).
 - `packages/config` (@saas/config) : tsconfig et config ESLint partagés.
+- `packages/rag` (@saas/rag) : index de connaissances **local de développement**,
+  framework-free et indépendant d'OpenCode — ingestion Markdown, embeddings
+  `bge-m3` via Ollama local, recherche hybride FTS + pgvector, évaluation.
 
 ## Frontend — `apps/web`
 
@@ -99,6 +102,31 @@
   `presignPut` exige `attachmentId` serveur. API `ProjectAttachmentsController`
   (`/projects/:projectId/attachments`, JWT+Tenant+RBAC) + BFF Next.js
   (`lib/project-attachments.ts`).
+
+## RAG local — `packages/rag` (Phase 1)
+
+- **Outil de développement local**, hors plateforme SaaS : base dédiée `rag-postgres`
+  (`pgvector/pgvector:pg16`, `127.0.0.1:5433`, volume persistant `rag-postgres-data`),
+  schéma `rag` autonome — aucune modification de RDS, Terraform, migrations métier ou `apps/search`.
+- **Configuration unique** : `.env` racine (interpolé par Docker Compose **et** chargé
+  par le CLI via `process.loadEnvFile`) ; `process.env` prioritaire ; aucun secret commité.
+- **Embeddings** : `BAAI/bge-m3` (1024 dims) via Ollama local `/api/embed` (`fetch` natif,
+  zéro SDK) par défaut ; `intfloat/multilingual-e5-base` (768 dims, préfixes `query: `/`passage: `)
+  alternative documentée ; aucun provider externe sans activation explicite.
+- **Gouvernance modèle/dimensions** : `rag_index_meta` + `embedding_model`/`embedding_dimensions`
+  par chunk ; tout mismatch déclenche `EmbeddingModelMismatchError` demandant `rag:rebuild`
+  (TRUNCATE + `ALTER COLUMN embedding TYPE vector($dims)`), jamais de mélange de vecteurs.
+- **Recherche** : FTS `simple` + GIN + `websearch_to_tsquery`, cosine `<=>` **exacte sans HNSW**,
+  fusion RRF, filtres métadonnées, `topK` et seuils configurables, retour `[]` si non pertinent,
+  provenance complète sur chaque hit.
+- **Sécurité** : politique unique `document-policy.ts` ancrée sur `git ls-files` (59 fichiers
+  `.opencode/docs|rules|workflows|tests/scenarios|skills/*/SKILL.md|commands` ; exclusion de
+  `TASKS.md`, `session-state.md`, `context.md`, `contexts/*`, `harness.md`, `cheatsheet.md`,
+  `agents/*`, `entretien.md`, code source) ; `SecretScanner` fail-closed avant embedding
+  (vrais secrets bloqués, placeholders/mentions documentaires/identifiants techniques tolérés).
+- **CLI** : `npm run rag:sync|index|status|rebuild|search|eval` ; `rag:eval -- --provider deterministic`
+  utilise un index éphémère en mémoire **sans Ollama ni PostgreSQL** (validation pipeline/provenance
+  uniquement ; calibration réelle avec `bge-m3` + `rag-postgres` en Phase 2).
 
 ## Infra (production)
 

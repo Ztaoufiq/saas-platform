@@ -273,9 +273,28 @@ Construire une plateforme **SaaS multi-tenant** en Clean Architecture :
   (helpers `lib/api-config.ts` `apiBaseUrl`/`apiUrl` depuis `@saas/shared`,
   `lib/route-handler.ts` `handleApiError` DRY pour tous les route handlers).
 
+### RAG local — `packages/rag` (Phase 1, outil de développement)
+- Workspace `@saas/rag` framework-free, **indépendant d'OpenCode et de la plateforme SaaS** :
+  base PostgreSQL dédiée `rag-postgres` (`pgvector/pgvector:pg16`, `127.0.0.1:5433`, volume
+  persistant `rag-postgres-data`), zéro modification de RDS/Terraform/migrations métier/`apps/search`.
+- **Configuration unique** : `.env` racine (Compose + `process.loadEnvFile`), pas de duplication
+  ni de secret commité. **Embeddings** : `BAAI/bge-m3` (1024 dims) via Ollama local par défaut,
+  `intfloat/multilingual-e5-base` (768 dims) alternative documentée ; aucun provider externe.
+- **Recherche hybride** : FTS `simple` + GIN, cosine `<=>` **exacte sans HNSW**, fusion RRF,
+  filtres métadonnées, `topK`/seuils configurables, retour `[]` si non pertinent, provenance complète.
+- **Gouvernance** : `rag_index_meta` + dimensions par chunk → `EmbeddingModelMismatchError`
+  et `rag:rebuild` contrôlé, jamais de mélange de vecteurs. **Sécurité** : `document-policy.ts`
+  (`git ls-files`, 59 fichiers doc/règles/scénarios/skills/commands, exclusions strictes dont
+  `TASKS.md`, `context.md`, `contexts/*`, `entretien.md`, code source) + `SecretScanner` fail-closed.
+- **CLI** : `rag:sync|index|status|rebuild|search|eval` ; `rag:eval -- --provider deterministic`
+  valide le pipeline/provenance sans Ollama ni PostgreSQL (calibration réelle en Phase 2).
+  ADR : `.opencode/docs/adr-rag-knowledge-index.md` ; scénario : `.opencode/tests/scenarios/rag-retrieval.md`.
+
 ### Tests
 - **API** : 121 suites / 918 tests (Jest). **E2E** : 12 suites / 110+ tests
   (supertest, nécessite DB). **Web** : 19 fichiers / 123 tests (Vitest).
   **Search** : 41 suites / 298 tests (Jest) + 1 suite e2e.
+  **RAG (`@saas/rag`)** : 18 suites / 115 tests (Jest) + 1 suite e2e / 3 tests
+  (skippés sans `RAG_DATABASE_URL`). **shared-auth** : 2 suites / 12 tests.
 - e2e outbox/atomicité et stack locale (Elasticsearch) écrits mais non exécutés
   (pas de Docker) → à valider en réel quand DB dispo.

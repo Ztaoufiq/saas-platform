@@ -31,6 +31,16 @@ cd apps/api && npm run test:e2e
 
 # Web seule
 cd apps/web && npm test
+
+# RAG local (Phase 1, outil de dev — hors plateforme SaaS)
+docker compose up -d rag-postgres          # PostgreSQL + pgvector sur 127.0.0.1:5433
+ollama pull bge-m3                         # Embeddings locaux (1024 dims)
+npm run rag:sync                           # Indexation incrémentale (idempotente)
+npm run rag:status                         # État de l'index + fichiers ignorés
+npm run rag:search -- "TenantGuard"        # Recherche hybride FTS + pgvector (RRF)
+npm run rag:eval                           # 15 questions (nécessite rag-postgres + Ollama)
+npm run rag:eval -- --provider deterministic  # Pipeline seul (index mémoire, sans DB/Ollama)
+npm run rag:rebuild                        # Reconstruction contrôlée (changement modèle/dims)
 ```
 
 ---
@@ -84,6 +94,7 @@ cd apps/web && npm test
 ├── packages/
 │   ├── shared/                       # @saas/shared (constantes, types, QUEUES)
 │   ├── shared-auth/                  # @saas/shared-auth (JWT validation, isolation tenant, 100% framework-free)
+│   ├── rag/                          # @saas/rag (RAG local : domaine/application/infra/CLI, hors OpenCode)
 │   └── config/                       # @saas/config (tsconfig, eslint partagés)
 │
 ├── infra/                            # Terraform + Helm
@@ -257,6 +268,9 @@ Patron détaillé : `rules/conventions.md` §11 ; guide actionnable : `.opencode
 | `apps/web/src/lib/api-config.ts` | URL API centralisée (`apiBaseUrl`/`apiUrl` depuis `@saas/shared`) |
 | `apps/web/src/lib/route-handler.ts` | Mapping d'erreur BFF DRY (`handleApiError` pour tous les route handlers) |
 | `apps/web/src/lib/auth.ts` | Noms des cookies |
+| `.opencode/docs/adr-rag-knowledge-index.md` | ADR RAG local Phase 1 (DB isolée, `bge-m3`, cosine exacte, RRF, gouvernance modèle/dimensions) |
+| `.opencode/tests/scenarios/rag-retrieval.md` | Scénarios reproductibles du RAG local (ingestion, recherche, éval, garde-fous) |
+| `packages/rag/src/domain/document-policy.ts` | Politique unique d'inclusion/exclusion (`git ls-files`, secret scanner) |
 | `.opencode/context.md`, `.opencode/contexts/*.md`, `.opencode/docs/architecture.md` | Vue d'ensemble de l'architecture (à lire en début de session) |
 | `.opencode/TASKS.md` | Suivi des tâches |
 | `AGENTS.md` | Règles de collaboration agents |
