@@ -13,11 +13,18 @@
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @saas/api\" \"npm run dev -w @saas/web\"",
     "dev:stack": "bash ~/.saas-dbstack/start-all.sh",
     "stop:stack": "bash ~/.saas-dbstack/stop-all.sh",
-    "build": "npm run build -w @saas/shared && npm run build -w @saas/shared-auth && npm run build -w @saas/api && npm run build -w @saas/web",
-    "lint": "npm run lint -w @saas/shared-auth && npm run lint -w @saas/api && npm run lint -w @saas/web",
-    "typecheck": "npm run typecheck -w @saas/shared-auth && npm run typecheck -w @saas/api && npm run typecheck -w @saas/web",
-    "test": "npm run test -w @saas/shared-auth && npm run test -w @saas/api",
-    "test:e2e": "npm run test:e2e -w @saas/api"
+    "build": "npm run build -w @saas/shared && npm run build -w @saas/shared-auth && npm run build -w @saas/rag && npm run build -w @saas/api && npm run build -w @saas/web",
+    "lint": "npm run lint -w @saas/shared-auth && npm run lint -w @saas/rag && npm run lint -w @saas/api && npm run lint -w @saas/web",
+    "typecheck": "npm run typecheck -w @saas/shared-auth && npm run typecheck -w @saas/rag && npm run typecheck -w @saas/api && npm run typecheck -w @saas/web",
+    "test": "npm run test -w @saas/shared-auth && npm run test -w @saas/rag && npm run test -w @saas/api",
+    "test:e2e": "npm run test:e2e -w @saas/api",
+    "rag:cli": "npm run build -w @saas/rag && node packages/rag/dist/interfaces/cli.js",
+    "rag:sync": "npm run rag:cli -- sync",
+    "rag:index": "npm run rag:cli -- sync",
+    "rag:status": "npm run rag:cli -- status",
+    "rag:rebuild": "npm run rag:cli -- rebuild",
+    "rag:search": "npm run rag:cli -- search",
+    "rag:eval": "npm run rag:cli -- eval"
   },
   "devDependencies": {
     "@opencode/plugin": "2.6.4",
