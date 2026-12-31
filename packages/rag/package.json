@@ -1,0 +1,45 @@
+{
+  "name": "@saas/rag",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local RAG knowledge index and retrieval (framework-free)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "jest",
+    "test:e2e": "jest --testMatch \"<rootDir>/test/*.e2e-spec.ts\""
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/jest": "^29.5.14",
+    "@types/node": "26.6.12",
+    "eslint": "10.8.1",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.67.0"
+  },
+  "jest": {
+    "moduleFileExtensions": ["js", "json", "ts"],
+    "rootDir": ".",
+    "testEnvironment": "node",
+    "testMatch": ["<rootDir>/src/**/*.spec.ts", "<rootDir>/test/*.spec.ts"],
+    "transform": {
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "tsconfig": "<rootDir>/tsconfig.test.json"
+        }
+      ]
+    },
+    "moduleNameMapper": {
+      "^(\\.{1,2}/.*)\\.js$": "$1"
+    }
+  }
+}
