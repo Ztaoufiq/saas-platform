@@ -186,14 +186,12 @@ export class PgKnowledgeRepository implements KnowledgeRepository {
   async getStatus(): Promise<KnowledgeStatus> {
     const client = await this.pool.connect();
     try {
-      const [meta, documents, ignored, countResult] = await Promise.all([
-        PgKnowledgeRepository.readMeta(client),
-        PgKnowledgeRepository.readDocumentStates(client),
-        PgKnowledgeRepository.readIgnored(client),
-        client.query<{ chunk_count: string }>(
-          'SELECT count(*)::text AS chunk_count FROM rag_chunks',
-        ),
-      ]);
+      const meta = await PgKnowledgeRepository.readMeta(client);
+      const documents = await PgKnowledgeRepository.readDocumentStates(client);
+      const ignored = await PgKnowledgeRepository.readIgnored(client);
+      const countResult = await client.query<{ chunk_count: string }>(
+        'SELECT count(*)::text AS chunk_count FROM rag_chunks',
+      );
       return {
         meta,
         documentCount: documents.length,
