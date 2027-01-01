@@ -14,6 +14,7 @@ import type {
 import type { HybridSearchRow } from '../../domain/relevance.js';
 import {
   RAG_DDL,
+  RAG_SCHEMA_MIGRATIONS,
   rebuildEmbeddingColumnStatement,
 } from './rag-ddl.js';
 
@@ -86,6 +87,9 @@ export class PgKnowledgeRepository implements KnowledgeRepository {
     try {
       await client.query('BEGIN');
       for (const statement of RAG_DDL) {
+        await client.query(statement);
+      }
+      for (const statement of RAG_SCHEMA_MIGRATIONS) {
         await client.query(statement);
       }
       await client.query('COMMIT');
@@ -250,9 +254,9 @@ export class PgKnowledgeRepository implements KnowledgeRepository {
         for (const chunk of document.chunks) {
           await client.query(
             'INSERT INTO rag_chunks ' +
-              '(id, document_path, chunk_index, content, document_title, section_title, title_path, ' +
+              '(id, document_path, chunk_index, content, document_title, section_title, title_path, title_path_text, ' +
               'category, source_type, content_hash, last_modified, embedding_model, embedding_dimensions, embedding) ' +
-              'VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::vector)',
+              'VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::vector)',
             [
               chunk.id,
               document.documentPath,
@@ -261,6 +265,7 @@ export class PgKnowledgeRepository implements KnowledgeRepository {
               chunk.documentTitle,
               chunk.sectionTitle,
               [...chunk.titlePath],
+              chunk.titlePath.join(' '),
               chunk.category,
               chunk.sourceType,
               chunk.contentHash,

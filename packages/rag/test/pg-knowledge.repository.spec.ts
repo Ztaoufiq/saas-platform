@@ -2,7 +2,11 @@ import {
   PgKnowledgeRepository,
   toVectorLiteral,
 } from '../src/infrastructure/postgres/pg-knowledge.repository.js';
-import { rebuildEmbeddingColumnStatement } from '../src/infrastructure/postgres/rag-ddl.js';
+import {
+  RAG_DDL,
+  RAG_SCHEMA_MIGRATIONS,
+  rebuildEmbeddingColumnStatement,
+} from '../src/infrastructure/postgres/rag-ddl.js';
 import type { DocumentWithChunks } from '../src/domain/knowledge-chunk.js';
 
 interface RecordedQuery {
@@ -96,7 +100,11 @@ describe('PgKnowledgeRepository', () => {
     expect(pool.queries.map((query) => query.text)).toContain('COMMIT');
     expect(pool.queries.some((query) => query.text.includes('rag_index_meta'))).toBe(true);
     expect(pool.queries.some((query) => query.text.includes('ANY($1::text[])'))).toBe(true);
-    expect(pool.queries.some((query) => query.text.includes('$14::vector'))).toBe(true);
+    const chunkInsert = pool.queries.find((query) => query.text.startsWith('INSERT INTO rag_chunks'));
+    expect(chunkInsert?.text).toContain('title_path_text');
+    expect(chunkInsert?.text).toContain('$15::vector');
+    expect(chunkInsert?.values?.[6]).toEqual(['Architecture', 'Tenants']);
+    expect(chunkInsert?.values?.[7]).toBe('Architecture Tenants');
     expect(pool.queries.some((query) => query.text.includes('rag_ignored_documents'))).toBe(true);
     expect(
       pool.queries.filter((query) => query.text.startsWith('UPDATE rag_documents SET last_modified')),
@@ -104,6 +112,36 @@ describe('PgKnowledgeRepository', () => {
     expect(
       pool.queries.filter((query) => query.text.startsWith('UPDATE rag_chunks SET last_modified')),
     ).toHaveLength(1);
+  });
+
+  it('targets the native title_path_text schema and migrates legacy expressions idempotently', async () => {
+    const targetDdl = RAG_DDL.join('\n');
+    const migrations = RAG_SCHEMA_MIGRATIONS.join('\n');
+
+    expect(targetDdl).toContain('title_path_text TEXT NOT NULL DEFAULT \'\'');
+    expect(targetDdl).toContain('coalesce(title_path_text, \'\')');
+    expect(targetDdl).not.toContain('rag_immutable_array_to_string');
+    expect(targetDdl).not.toContain('array_to_string');
+
+    expect(migrations).toContain('pg_get_expr(ad.adbin, ad.adrelid)');
+    expect(migrations).toContain("array_to_string(title_path, ' ')");
+    expect(migrations).toContain('DROP INDEX IF EXISTS rag_chunks_search_gin');
+    expect(migrations).toContain('ALTER TABLE rag_chunks DROP COLUMN IF EXISTS search_vector');
+    expect(migrations).toContain('pg_depend');
+    expect(migrations).toContain('RAISE EXCEPTION');
+    expect(migrations).toContain('DROP FUNCTION rag_immutable_array_to_string(text[], text)');
+  });
+
+  it('executes DDL and migrations in a single initialize transaction', async () => {
+    const pool = new FakePool();
+    const repo = new PgKnowledgeRepository(pool);
+    await repo.initialize();
+
+    const texts = pool.queries.map((query) => query.text);
+    expect(texts[0]).toBe('BEGIN');
+    expect(texts[texts.length - 1]).toBe('COMMIT');
+    expect(texts).toHaveLength(RAG_DDL.length + RAG_SCHEMA_MIGRATIONS.length + 2);
+    expect(texts.filter((text) => text.includes('title_path_text'))).toHaveLength(4);
   });
 
   it('rolls back on error', async () => {
