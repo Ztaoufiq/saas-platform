@@ -22,10 +22,15 @@ const thresholds: RelevanceThresholds = {
 };
 
 describe('EvaluateRetrievalUseCase', () => {
-  it('defines a reference set of 12 to 15 questions including abstention cases', () => {
-    expect(EVALUATION_QUESTIONS.length).toBeGreaterThanOrEqual(12);
-    expect(EVALUATION_QUESTIONS.length).toBeLessThanOrEqual(15);
-    expect(EVALUATION_QUESTIONS.filter((question) => question.mustReturnEmpty === true)).toHaveLength(2);
+  it('defines a reference set of 25 to 40 questions including abstention cases', () => {
+    expect(EVALUATION_QUESTIONS.length).toBeGreaterThanOrEqual(25);
+    expect(EVALUATION_QUESTIONS.length).toBeLessThanOrEqual(40);
+    const noAnswer = EVALUATION_QUESTIONS.filter((question) => question.mustReturnEmpty === true);
+    expect(noAnswer.length).toBeGreaterThanOrEqual(4);
+    const categories = new Set(EVALUATION_QUESTIONS.map((q) => q.id.split('-')[0]));
+    for (const required of ['exact', 'semantic', 'technical', 'multi', 'ambiguous', 'noanswer']) {
+      expect(categories.has(required)).toBe(true);
+    }
   });
 
   it('computes Recall@K, Precision@K, MRR, provenance and abstention', async () => {
