@@ -25,6 +25,8 @@ services:
         condition: service_started
       redis:
         condition: service_started
+      rag-postgres:
+        condition: service_healthy
       elasticsearch:
         condition: service_healthy
     environment:
@@ -45,6 +47,7 @@ services:
       - POSTGRES_RO_PASSWORD=search_reader
       - PULSE_SERVER=unix:/run/host-pulse/native
       - PULSE_COOKIE=/run/host-pulse-cookie
+      - RAG_DATABASE_URL=postgresql://rag:${RAG_POSTGRES_PASSWORD:-rag_local_dev}@rag-postgres:5432/rag
 
   mongo:
     image: mongo:7
@@ -78,8 +81,6 @@ services:
 
   rag-postgres:
     image: pgvector/pgvector:pg16
-    ports:
-      - "127.0.0.1:5433:5432"
     environment:
       - POSTGRES_DB=rag
       - POSTGRES_USER=rag
